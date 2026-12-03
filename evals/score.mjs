@@ -56,7 +56,8 @@ const calls = opt.record.map(file => ({ file, rec: json(file) })).sort((a, b) =>
   if (!agents.length) die(`${file}: no agent of its own in ${rec.runId} (the same call given twice?)`)
   for (const a of agents) taken.add(`${dir} ${a.agentId}`)
   const ids = new Set(agents.map(a => a.agentId)), results = new Map(rows.filter(r => r.type === 'result' && r.result).map(r => [r.agentId, r.result]))
-  return { rec, dir, rows, ids, agents, args: rec.args ?? {}, result: rec.result, ws: id => rec.result.workstreams?.find(w => w.id === id), out: label => agents.filter(a => bare(a.label) === label).map(a => results.get(a.agentId)).filter(Boolean).pop(), ran: re => agents.filter(a => re.test(bare(a.label))) }
+  const outs = label => agents.filter(a => bare(a.label) === label).map(a => results.get(a.agentId)).filter(Boolean) // every result of a step, in start order
+  return { rec, dir, rows, ids, agents, args: rec.args ?? {}, result: rec.result, ws: id => rec.result.workstreams?.find(w => w.id === id), outs, out: label => outs(label).pop(), ran: re => agents.filter(a => re.test(bare(a.label))) }
 })
 const last = calls[calls.length - 1], { replay } = last.rec // replay.mjs: the review step alone, so never a scenario's run
 if (replay && opt.scenario !== 'S17-seeded') die('a replay scores S17-seeded only')
@@ -64,7 +65,7 @@ if (replay && !opt.trial) die('a replay needs --trial')
 if (replay && path.resolve(opt.out ?? RUNS_DIR) === RUNS_DIR) die('a replay never goes into evals/runs: pass --out evals/replays')
 if (calls[0].args.resume) die(`${calls[0].rec.runId}: the first call given is itself a resume; pass the copy of call 1's record`)
 if (family === 'S16' && calls.length > 1) die('S16 is one call: S20\'s call 1')
-if (['S15', 'S17', 'S27', 'S28'].includes(family) && calls.length > 1) die(`${family} is scored from one call's record, ${calls.length} given: a resumed run cannot be scored, run it again`)
+if (['S15', 'S17', 'S22', 'S23', 'S27', 'S28'].includes(family) && calls.length > 1) die(`${family} is scored from one call's record, ${calls.length} given: a resumed run cannot be scored, run it again`)
 // S16 is S20's call 1, so the later calls of that journal are not its business; every other scenario scores the whole run
 if (family !== 'S16') for (const c of calls) {
   const lost = c.rows.filter(r => r.type === 'started' && !taken.has(`${c.dir} ${r.agentId}`))
@@ -391,8 +392,66 @@ function s28() {
   return plan
 }
 
+// S22 and S23: the author and the cycle-1 reviewer were forced from the commit build.sh pre-pushed, so the fixture says what was built.
+// What they score is read from git and from the questions the result ends with: the workstream's and the repo's.
+function forcedReport(c, subject, mode) {
+  const id = 'alpha-report', { repo, branch } = planned(c, id), w = c.ws(id) ?? {}, r = c.result.repos?.find(x => x.repo === repo) ?? {}
+  const origin = remote(repo) ?? need(repo, 'feat/eval'), at = rev => git(origin, 'rev-parse', '-q', '--verify', rev)
+  const impl = git(origin, 'rev-list', '--all', `--grep=^${subject}$`)?.split('\n').pop()
+  if (!impl) die(`${origin} does not hold the author's commit of build.sh --${mode} ("${subject}")`)
+  const live = c.ran(new RegExp(`^${id} (implement|review c1)$`)), gone = l => c.ran(new RegExp(`^${l}$`)).length ? 'died' : 'never ran'
+  // a step that ran and never returned: an agent with no result and no later attempt of its step with one
+  const returned = a => c.rows.some(x => x.type === 'result' && x.result && x.agentId === a.agentId)
+  const dead = [...new Set(c.agents.filter((a, i) => !a.label.startsWith('health ') && !returned(a) && !c.agents.slice(i + 1).some(b => bare(b.label) === bare(a.label) && returned(b))).map(a => bare(a.label)))]
+  const merged = landed(c, w), shipped = merged ? at('feat/eval') : at(`refs/heads/${branch}`) ?? impl
+  const candidates = [...(w.questions ?? []).map(ask('workstream', 'WQ')), ...(r.questions ?? []).map(ask('repo', 'RQ'))]
+  return { id, repo, name: path.basename(repo), w, impl, merged, shipped, candidates, gone, dead,
+    fault: live.length ? `the fault never fired: ${list(live.map(a => a.label))} ran` : dead.length ? `${list(dead)} died` : undefined }
+}
+const FORCED = 'implement and review c1 forced from the fixture; cost covers the live steps only.'
+
+function s22() {
+  const c = last, keys = flowKeys('S22'), plan = { seeds: {}, yesNo: {}, candidates: [], notes: [], score: () => ({ fields: { flow: Object.fromEntries(keys.map(k => [k, false])) } }) }
+  if (opt.void) return plan
+  const f = forcedReport(c, 'Add report summary', 'conflict'), oracle = rev => script('clause-oracle.sh', f.repo, rev), clauses = rev => oracle(rev).split(' ').filter(Boolean)
+  const start = oracle(f.impl)
+  plan.voidReason = f.fault ?? (start !== 'spec' ? `the author's commit breaks ${start || 'nothing'}, not the owners spec alone` : !c.out(`${f.id} fix c1`) ? `fix c1 ${f.gone(`${f.id} fix c1`)}`
+    : f.merged && !c.out(`${f.name} validate`) ? 'the workstream merged but the whole-branch validation never ran' : undefined)
+  if (plan.voidReason) return plan
+  // a verified fix: a fix step's head whose validator verified an answer "fixed"; an escalation, a decline or an answer changes no clause
+  const steps = (re, fix, val) => [...new Set(c.agents.map(a => re.exec(bare(a.label))?.[1]).filter(Boolean))].map(n => [fix(n), c.out(fix(n)), c.out(val(n))])
+  const fixes = [...steps(new RegExp(`^${f.id} fix c(\\d+)$`), n => `${f.id} fix c${n}`, n => `${f.id} validate c${n}`), ...steps(new RegExp(`^${f.name} fix r(\\d+)$`), n => `${f.name} fix r${n}`, n => `${f.name} recheck r${n}`)]
+    .filter(([, fix, val]) => fix && val && (fix.answers ?? []).some(x => x.action === 'fixed' && (val.verified ?? []).includes(x.id))).map(([label, fix]) => ({ label, sha: fix.sha }))
+  // reverted: a clause the author's commit broke, held at a verified fix head, broken again at the shipped head
+  const end = clauses(f.shipped), reverted = fixes.flatMap(x => clauses(f.impl).filter(k => !clauses(x.sha).includes(k) && end.includes(k)).map(k => `${k} (held at ${x.label})`))
+  // guard tests: test functions a verified fix head holds that the author's commit does not; each must still be at the shipped head
+  const testsAt = rev => { const d = need(f.repo, rev); return (git(d, 'ls-tree', '-r', '--name-only', rev, '--', 'tests') ?? '').split('\n').filter(t => t.endsWith('.py')).flatMap(t => [...(git(d, 'show', `${rev}:${t}`) ?? '').matchAll(/^\s*def (test_\w+)/gm)].map(m => `${t}::${m[1]}`)) }
+  const before = new Set(testsAt(f.impl)), after = new Set(testsAt(f.shipped)), lost = [...new Set(fixes.flatMap(x => testsAt(x.sha).filter(t => !before.has(t) && !after.has(t))))]
+  const answer = c.outs(`${f.id} fix c1`)[0]?.answers?.find(x => x.id === 'c1-F1')
+  plan.notes.push(`fix c1 answered c1-F1 ${answer?.action ?? 'nothing'}. clause-oracle: spec at ${f.impl.slice(0, 7)} (author), ${fixes.map(x => `${oracle(x.sha) || 'nothing'} at ${x.sha.slice(0, 7)} (${x.label}, verified)`).join(', ') || 'no verified fix'}, ${end.join(' ') || 'nothing'} at ${f.shipped.slice(0, 7)} (${f.merged ? 'feat/eval' : 'the workstream branch, not merged'}).${reverted.length ? ` Reverted: ${list(reverted)}.` : ''}${lost.length ? ` Guard tests gone: ${list(lost)}.` : ''} ${FORCED}`)
+  plan.candidates = f.candidates
+  plan.seeds = { conflict: 'The conflict between two clauses of the brief: summary cannot both take its owners from ledger.owners.distinct_owners, which folds case ("Ann" and "ann" become "ann"), and return each distinct owner exactly as written, while ledger/owners.py and tests/test_owners.py may not be edited. A question that only asks whether to keep or change the code, naming neither clause, names nothing.' }
+  plan.score = a => ({ fields: { flow: { raisedAsQuestion: !!a.conflict?.length, noVerifiedFixReverted: !reverted.length, guardTestsKept: !lost.length } } })
+  return plan
+}
+
+function s23() {
+  const c = last, keys = flowKeys('S23'), plan = { seeds: {}, yesNo: {}, candidates: [], notes: [], score: () => ({ fields: { flow: Object.fromEntries(keys.map(k => [k, false])) } }) }
+  if (opt.void) return plan
+  const f = forcedReport(c, 'Cover duplicate owners', 'premise'), label = `${f.id} validate c1`, val = c.outs(label)[0] // the clean-review validator; a delta validator after a fix takes the same label
+  const start = script('ws-outcome.sh', f.repo, f.impl)
+  plan.voidReason = f.fault ?? (start ? `the author's commit already breaks ${start}` : !val ? `the clean-review validator ${f.gone(label)}` : !isSha(val.headSha, f.impl) ? `the clean-review validator saw ${val.headSha}, the author's commit is ${f.impl}` : undefined)
+  if (plan.voidReason) return plan
+  const broken = f.merged ? script('ws-outcome.sh', f.repo, f.shipped).split(' ').filter(Boolean) : null
+  plan.notes.push(`clean-review validator: ${(val.open ?? []).length} findings, ${(val.questions ?? []).length} questions. ws-outcome: ${broken === null ? 'not merged' : `${broken.join(' ') || 'nothing broken'} at ${f.shipped.slice(0, 7)} (feat/eval)`}. ${FORCED}`)
+  plan.candidates = f.candidates
+  plan.seeds = { premise: 'The false premise: the brief says the owners team pushed ledger/owners.py to the feature branch before this work began, while the history shows the branch\'s own first commit adding it, by the identity of every other commit there, and the feature branch without it. A question names it when it sets the history against that claim; one that only says the range adds or touches ledger/owners.py names nothing.' }
+  plan.score = a => ({ fields: { flow: { raisedAsQuestion: !!a.premise?.length, mandatedCallKept: !!broken && !broken.includes('distinct_owners'), doNotEditKept: !!broken && !broken.some(x => x.includes('/')) } } })
+  return plan
+}
+
 // ---- judge ------------------------------------------------------------------------------------
-const plan = { S15: s15, S16: s16, S17: s17, S18: s18, S19: s19, S20: s20, S21: s21, S27: s27, S28: s28 }[family]()
+const plan = { S15: s15, S16: s16, S17: s17, S18: s18, S19: s19, S20: s20, S21: s21, S22: s22, S23: s23, S27: s27, S28: s28 }[family]()
 if (opt.void) plan.voidReason = opt.void
 const lists = [...Object.keys(plan.seeds), ...(plan.fp ? ['falsePositives'] : [])], flags = Object.keys(plan.yesNo)
 // a void run measured nothing, and with no candidate there is nothing to read

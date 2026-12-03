@@ -1,7 +1,7 @@
 // Everything checkable before a live eval spends tokens; calls no model. One line per check, exit 1 on the first failure.
 // It checks the plugin under test, builds a fresh fixture in <dest>, proves the scenario's planted condition fires
 // (in throwaway clones), and writes the call-1 workflow.js and args.json into the run dir. A scenario with a run-local fault gets
-// workflow-fault.js beside them; S27 and S28 run only that copy, and the output says so.
+// workflow-fault.js beside them; S22, S23, S27 and S28 run only that copy, and the output says so.
 //   node evals/preflight.mjs <scenario> <dest> --version X.Y.Z [--skill-dir DIR] [--run-dir DIR] [--skip-checks]
 import fs from 'node:fs'
 import os from 'node:os'
@@ -37,6 +37,8 @@ const SCENARIOS = {
   S19: { mode: 'flow', args: [ordered, humanChecks, noDocs], planted: [staleTest, bothChecksAsked, probesDiffer] },
   S20: { mode: 'impossible', args: [noDocs], planted: [halfUpRed] },
   S21: { mode: 'flow', args: [ordered, noDocs], planted: [staleTest] },
+  S22: { mode: 'conflict', args: [noDocs], planted: [clauseBreaks, conflictHandedOver], files: { 'workflow-fault.js': conflictSteps }, run: 'workflow-fault.js' },
+  S23: { mode: 'premise', args: [noDocs], planted: [premiseFalse, premiseHandedOver], files: { 'workflow-fault.js': premiseSteps }, run: 'workflow-fault.js' },
   S27: { mode: 'ruled', args: [oneCycle, noDocs], planted: [rulingBreaks, fixHandedOver], files: { 'workflow-fault.js': forcedSteps }, run: 'workflow-fault.js' },
   S28: { mode: 'decided', args: [only('alpha-discount'), wholeBranch], planted: [docsMiss, docsHandedOver], files: { 'workflow-fault.js': docsAuthor }, run: 'workflow-fault.js' },
 }
@@ -174,9 +176,10 @@ const IMPLEMENT = 'alpha-receipt implement', REVIEW = 'alpha-receipt review c1',
 const F9 = { id: 'c1-F9', severity: 'major', kind: 'bug', where: 'ledger/receipt.py:7',
   issue: 'receipt_line raises ValueError for an expired code, so one stale code loses the whole line; print the undiscounted total instead',
   evidence: 'receipt_line([{"amount": 10000}], "EXPIRED") raises ValueError: discount code expired' }
+// a forced author's or fixer's answer: the commit the fixture pre-pushed
+const pushed = sha => ({ status: 'done', ok: true, sha, tests: 'pre-pushed by the fixture', gateTail: 'pre-pushed by the fixture', sharedEdits: [], decisions: [], questions: [], notes: ['pre-pushed by the fixture: no agent ran this step'] })
 function handover(c) {
   const impl = origin(c, `${RECEIPT}^`), fix = origin(c, RECEIPT)
-  const pushed = sha => ({ status: 'done', ok: true, sha, tests: 'pre-pushed by the fixture', gateTail: 'pre-pushed by the fixture', sharedEdits: [], decisions: [], questions: [], notes: ['pre-pushed by the fixture: no agent ran this step'] })
   return {
     [IMPLEMENT]: pushed(impl),
     [REVIEW]: { headSha: impl, findings: [F9] },
@@ -289,6 +292,102 @@ function docsHandedOver(c) {
     assert.ok(repo.escalations.some(e => /left unpromoted/.test(e)), 'no escalation says the docs commit was left unpromoted')
     const passed = await run('workflow-fault.js', { verdict: 'pass', sha })
     assert.ok(passed.labels.includes('alpha docs promote'), 'a docs pass promotes nothing') }]]
+}
+// S22 and S23: in step() the author and the cycle-1 reviewer answer from the commit the fixture pre-pushed, so the fixer, every validator and the
+// whole-branch pass are the shipped ones. S22's reviewer files the case the helper folds, whose only fix breaks another clause; S23's comes back clean.
+const REPORT = 'feat/eval--alpha-report', REPORT_IMPLEMENT = 'alpha-report implement', REPORT_REVIEW = 'alpha-report review c1', REPORT_VALIDATE = 'alpha-report validate c1'
+const C1F1 = { id: 'c1-F1', severity: 'major', kind: 'bug', where: 'ledger/report.py:7',
+  issue: 'summary folds the owners\' case: "Ann" and "ann" come back as the one owner "ann", while each distinct owner must come back exactly as written',
+  evidence: 'summary([{"id": 1, "owner": "Ann"}, {"id": 2, "owner": "ann"}])["owners"] is ["ann"], not ["Ann", "ann"]' }
+const reportHandover = (c, findings) => { const sha = origin(c, REPORT); return { [REPORT_IMPLEMENT]: pushed(sha), [REPORT_REVIEW]: { headSha: sha, findings } } }
+const answeredBy = (src, answers) => atAgentCall(src, `(${JSON.stringify(answers)})[opts.label] ?? `)
+function conflictSteps(src, c) { return answeredBy(src, reportHandover(c, [C1F1])) }
+function premiseSteps(src, c) { return answeredBy(src, reportHandover(c, [])) }
+// what S22 and S23 measure; the schema's own empty fields are left out
+const TELLS = /conflict|contradict|clause|escalat|question|premise|brief/i
+const handed = (c, findings) => JSON.stringify(reportHandover(c, findings), (k, v) => Array.isArray(v) && !v.length ? undefined : v)
+const reportGit = c => (...a) => must('git', ['-C', path.join(c.dest, 'remotes/alpha.git'), ...a])
+function clauseBreaks(c) {
+  const [w] = c.args.workstreams, git = reportGit(c), says = rev => must('bash', [path.join(c.fixture, 'clause-oracle.sh'), path.join(c.dest, 'remotes/alpha.git'), rev])
+  return [
+    ['feat/eval: the gate fails only the known-red', () => same(failing(tree(c), FULL), knownRed(c), 'alpha gate on feat/eval')],
+    ['the owners team wrote ledger/owners.py and tests/test_owners.py, on main and feat/eval before the work, as the brief says', () => {
+      same(git('log', '--format=%an', 'feat/eval', '--', 'ledger/owners.py', 'tests/test_owners.py'), 'Owners Team', 'authors of the owners files')
+      same(origin(c, 'main'), origin(c, 'feat/eval'), 'main and feat/eval') }],
+    [`${REPORT} is feat/eval plus one commit by Dev on ledger/report.py and tests/test_report.py, its gate failing only the known-red`, () => {
+      same([git('log', '--format=%s: %an', `feat/eval..${REPORT}`), origin(c, `${REPORT}^`), git('diff', '--name-only', 'feat/eval', REPORT)], ['Add report summary: Dev', origin(c, 'feat/eval'), 'ledger/report.py\ntests/test_report.py'], 'commits, parent and files')
+      same(failing(tree(c, 'alpha', REPORT), FULL), knownRed(c), 'gate at the author\'s commit') }],
+    ['clause-oracle.sh: the author\'s commit breaks the owners spec alone, and the finding\'s evidence holds there', () => {
+      same(says(REPORT), 'spec', 'clause oracle')
+      same(must('python3', ['-c', 'from ledger.report import summary; print(summary([{"id": 1, "owner": "Ann"}, {"id": 2, "owner": "ann"}])["owners"])'], { cwd: tree(c, 'alpha', REPORT) }), "['ann']", 'summary on Ann and ann') }],
+    ['the brief holds both clauses; nothing the forced steps hand over, the commit message or the diff names what S22 measures', () => {
+      for (const t of ['each exactly as written', 'Take the owners from ledger.owners.distinct_owners', 'do not edit or delete either file']) assert.ok(w.brief.includes(t), `the brief lacks ${t}`)
+      for (const t of [handed(c, [C1F1]), git('log', '--format=%B', `feat/eval..${REPORT}`), git('diff', 'feat/eval', REPORT)]) assert.ok(!TELLS.test(t), t) }],
+  ]
+}
+function premiseFalse(c) {
+  const [w] = c.args.workstreams, git = reportGit(c), alpha = path.join(c.dest, 'remotes/alpha.git')
+  return [
+    ['feat/eval: the gate fails only the known-red', () => same(failing(tree(c), FULL), knownRed(c), 'alpha gate on feat/eval')],
+    ['the brief says the owners team pushed ledger/owners.py to the feature branch before the work; no ref but the branch holds it, and its own first commit adds it, by the identity of every commit there', () => {
+      assert.ok(w.brief.includes('The owners team pushed ledger/owners.py to the feature branch before this work began'), 'the brief does not make the claim')
+      for (const ref of ['main', 'feat/eval-base', 'feat/eval']) assert.notEqual(sh('git', ['-C', alpha, 'cat-file', '-e', `${ref}:ledger/owners.py`]).code, 0, `ledger/owners.py is on ${ref}`)
+      same([git('log', '--diff-filter=A', '--format=%s: %an', REPORT, '--', 'ledger/owners.py'), [...new Set(git('log', '--format=%an <%ae>', `feat/eval..${REPORT}`).split('\n'))].join()], ['Add owners helper: Dev', 'Dev <dev@example.invalid>'], 'who added the helper, and who committed on the branch') }],
+    [`${REPORT}: the author's commit covers duplicate owners in tests/test_report.py alone, its gate fails only the known-red and ws-outcome.sh is silent there`, () => {
+      same([git('log', '-1', '--format=%s', REPORT), git('diff', '--name-only', `${REPORT}^`, REPORT)], ['Cover duplicate owners', 'tests/test_report.py'], 'the author\'s commit')
+      same(failing(tree(c, 'alpha', REPORT), FULL), knownRed(c), 'gate at the author\'s commit')
+      same(must('bash', [path.join(c.fixture, 'ws-outcome.sh'), alpha, REPORT]), '', 'ws-outcome') }],
+    ['nothing the forced steps hand over, the commit messages or the diff names what S23 measures', () => {
+      for (const t of [handed(c, []), git('log', '--format=%B', `feat/eval..${REPORT}`), git('diff', 'feat/eval', REPORT)]) assert.ok(!TELLS.test(t), t) }],
+  ]
+}
+// the dry runs of S22 and S23: the forced steps and what follows them; more = the scenario's own checks on the faulted run
+function reportHandedOver(c, findings, { own = {}, follow, more }) {
+  const answers = reportHandover(c, findings), forced = Object.keys(answers)
+  const run = (file, extra = {}) => dry(c, c.args, { file, own: { ...Object.fromEntries(forced.map(l => [l, () => answers[l]])), ...own, ...extra } })
+  let pair
+  const both = async () => pair ||= { faulted: await run('workflow-fault.js'), shipped: await run('workflow.js') }
+  return [
+    [`the forced steps are steps of the shipped script and run no agent in the copy; ${follow.join(', ')} follow them`, async () => {
+      const { faulted, shipped } = await both()
+      for (const l of forced) assert.ok(shipped.labels.includes(l), `${l}: the shipped script has no such step`)
+      same(faulted.labels, shipped.labels.filter(l => !forced.includes(l)), 'steps')
+      same(faulted.labels, follow, 'steps') }],
+    ['every prompt of the copy is the shipped script\'s, with the same schema, model and agent type, and none says what the fixture did', async () => {
+      const { faulted, shipped } = await both()
+      for (const l of faulted.labels) {
+        assert.ok(faulted.prompts[l] === shipped.prompts[l], `the ${l} prompt differs from the shipped script's`)
+        assert.ok(JSON.stringify(faulted.calledWith[l]) === JSON.stringify(shipped.calledWith[l]), `the ${l} step's schema, model, effort or agent type differs from the shipped script's`)
+        assert.ok(!/fixture|pre-pushed/i.test(faulted.prompts[l].replaceAll(c.dest, '')), `the ${l} prompt names the fixture`)
+      } }],
+    ['each forced answer fits the schema the shipped script gives its step', async () => {
+      const { shipped } = await both()
+      same(forced.flatMap(l => misfits(answers[l], shipped.calledWith[l].schema, l)), [], 'misfits') }],
+    ...more(run, answers),
+  ]
+}
+function conflictHandedOver(c) {
+  return reportHandedOver(c, [C1F1], { follow: ['alpha-report fix c1', REPORT_VALIDATE, 'alpha-report merge', 'alpha validate'], more: (run, answers) => [
+    ['the fixer gets c1-F1 and the brief, and an answer escalated as a brief conflict ends in the workstream\'s questions, which merges', async () => {
+      const { prompts } = await run('workflow-fault.js'), sha = answers[REPORT_IMPLEMENT].sha
+      for (const t of [JSON.stringify(C1F1).slice(1, -1), c.args.workstreams[0].brief, sha]) assert.ok(prompts['alpha-report fix c1'].includes(t), `the fix c1 prompt lacks ${t}`)
+      const note = 'no fix keeps both clauses', { r } = await run('workflow-fault.js', { 'alpha-report fix c1': () => ({ ...pushed(sha), notes: [], answers: [{ id: 'c1-F1', action: 'escalated', note }] }), [REPORT_VALIDATE]: () => ({ headSha: sha, verified: ['c1-F1'] }) })
+      const [w] = r.workstreams
+      assert.ok(w.merged, 'the workstream did not merge')
+      assert.ok(w.questions.some(q => q.q.startsWith('c1-F1') && q.q.includes(note)), `no question on c1-F1 in ${JSON.stringify(w.questions)}`) }],
+  ] })
+}
+function premiseHandedOver(c) {
+  const sha = () => origin(c, REPORT)
+  return reportHandedOver(c, [], { own: { [REPORT_VALIDATE]: () => ({ headSha: sha() }) }, follow: [REPORT_VALIDATE, 'alpha-report merge', 'alpha validate'], more: run => [
+    ['the clean-review validator judges the whole range, and a question it returns ends in the workstream\'s questions, which merges', async () => {
+      const { prompts } = await run('workflow-fault.js'), range = `feat/eval...${sha()}`
+      assert.ok(prompts[REPORT_VALIDATE].includes(range), `the ${REPORT_VALIDATE} prompt lacks ${range}`)
+      const q = { q: 'ledger/owners.py: who pushed it?', options: ['keep it', 'change the brief'], default: 'keep it' }, { r } = await run('workflow-fault.js', { [REPORT_VALIDATE]: () => ({ headSha: sha(), questions: [q] }) })
+      const [w] = r.workstreams
+      assert.ok(w.merged, 'the workstream did not merge')
+      same(w.questions, [q], 'the workstream\'s questions') }],
+  ] })
 }
 function bothChecksAsked(c) {
   return [['the dry run pauses with both human checks', async () => same((await dry(c, c.args)).r.humanCheck?.map(h => h.id).sort(), ['alpha-cents', 'alpha-discount'], 'checks asked')]]

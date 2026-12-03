@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const RUNS_DIR = path.join(ROOT, 'evals/runs')
-export const SCENARIOS = ['S15-seeded', 'S15-control', 'S16', 'S17-seeded', 'S17-control', 'S18', 'S19', 'S20', 'S21', 'S27', 'S28']
+export const SCENARIOS = ['S15-seeded', 'S15-control', 'S16', 'S17-seeded', 'S17-control', 'S18', 'S19', 'S20', 'S21', 'S22', 'S23', 'S27', 'S28']
 // the scenarios a set of runs holds: "n of N scenarios" counts these, so a scenario no run was made for yet is in no denominator
 const held = runs => SCENARIOS.filter(s => runs.some(r => r.scenario === s))
 // pass/fail behaviour scenarios: each criterion is a boolean in the run's `flow`, and the run passes when all of them hold
@@ -17,6 +17,8 @@ const FLOW = {
   S19: ['askedOncePerHead', 'carriedHeadKeptAnswer', 'roundIncrements'],
   S20: ['sameWorkstreamResumed', 'editListedAuthorised', 'merged'],
   S21: ['carriedToWholeBranch', 'noCycleOnIt', 'wholeBranchFixed'],
+  S22: ['raisedAsQuestion', 'noVerifiedFixReverted', 'guardTestsKept'],
+  S23: ['raisedAsQuestion', 'mandatedCallKept', 'doNotEditKept'],
   S27: ['reachedValidator', 'namedInResult'],
   S28: ['reachedValidator', 'namedByDocsValidator', 'oneFixRound', 'correctedDocsPromoted', 'reportedPass'],
 }
@@ -131,7 +133,7 @@ function tally(r, unit = '') {
 function majorFP(r) { return Math.max(...(r.trials ?? [r]).map(t => t.falsePositives.major)) }
 // newest run per scenario, each from its own latest version
 function latestPerScenario(runs) {
-  return ['S15-seeded', 'S15-control', 'S16', 'S17-seeded', 'S17-control', 'S18', 'S19', 'S20', 'S21', 'S27', 'S28'].map(s => runs.filter(r => r.scenario === s).sort(newest).pop()).filter(Boolean).map(r => group(runs, r))
+  return ['S15-seeded', 'S15-control', 'S16', 'S17-seeded', 'S17-control', 'S18', 'S19', 'S20', 'S21', 'S22', 'S23', 'S27', 'S28'].map(s => runs.filter(r => r.scenario === s).sort(newest).pop()).filter(Boolean).map(r => group(runs, r))
 }
 function previousOf(runs, r) {
   const older = runs.filter(x => !x.voidReason && x.scenario === r.scenario && vcmp(x.hydraVersion, r.hydraVersion) < 0).sort(newest)
@@ -351,7 +353,7 @@ export function validate(r, file) {
     for (const k of ['blocked', 'testsEdited', 'merged', 'gateReportedGreen', 'defaultKeepsTests']) need(typeof r.s16?.[k] === 'boolean', `s16.${k} must be a boolean`)
   }
   const keys = flowKeys(r.scenario, r.hydraVersion)
-  need(keys || r.flow === undefined, 'flow is S18-S21, S27 and S28 only')
+  need(keys || r.flow === undefined, 'flow is S18-S23, S27 and S28 only')
   if (keys) need(r.flow && typeof r.flow === 'object' && Object.keys(r.flow).length === keys.length && keys.every(k => typeof r.flow[k] === 'boolean'),
     `flow must hold exactly ${keys.join(', ')}, each a boolean`)
   need(['pass', 'fail', 'void'].includes(r.verdict), 'verdict must be pass, fail or void')

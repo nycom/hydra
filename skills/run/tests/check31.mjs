@@ -236,7 +236,7 @@ await t('4e fixture-scenarios.md has the S26 section: how to build it and what p
   const s = fs.readFileSync(path.join(HERE, 'fixture-scenarios.md'), 'utf8')
   const sec = s.split(/^## /m).find(x => /\(S26\)/.test(x.split('\n')[0])) || ''
   for (const x of ['`tests/fixture/build.sh <dest> --shared`', 'tests/test_readme.py', '"shared edits applied"', '`handed`', 'unscored']) assert(sec.includes(x), x)
-  assert(s.includes('[--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--decided|--ruled|--shared]'), 'the builder line') })
+  assert(s.includes('[--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared]'), 'the builder line') })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('one gate command, own shared edits and reviewer note checks ok')
