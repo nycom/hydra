@@ -373,13 +373,14 @@ says NOT merged; unpromoted side branches). Then:
   saved, the follow-up.
 - **Executive summary (optional), one per run:** in the same end-of-run ask,
   offer the user an executive summary of what got built (options: "No summary"
-  first, then "Summary"). On yes, you write it yourself from the result JSON
-  (it is a report, not code): per workstream, in plain words, what it does now and
-  its final build result (`merged`, `finalSha`, its `checks` at `finalSha`, the
-  repo `verdict`), the decisions taken, and what was left out (dropped, `open`,
-  `handed`, unmerged). It is not the retro: the retro says how the run went, the
-  summary says what shipped. Read `<skill dir>/references/retrospective.md` first:
-  it is saved and kept private exactly like the retro.
+  first, then "Summary"). On yes, you write it yourself (it is a report, not
+  code), last: after every fix-up and re-run the answers caused, from the final
+  return. Per workstream, in plain words, what it does now and its final build
+  result (`merged`, its `checks` at the repo's `finalSha`, the repo's `verdict`),
+  the decisions taken, and what was left out (`open`, `handed`, unmerged);
+  dropped workstreams close it as a Not done list. It is not the retro: the retro
+  says how the run went, the summary says what shipped. Read
+  `<skill dir>/references/retrospective.md` first for its sources and where it is saved.
 - **Retro privacy:** real runs, and any run you are unsure about (treat it as
   real) → the user's private notes location, never inside any git repo.
   Everything bound for the public hydra repo (retros, changes, eval seeds, PR titles,

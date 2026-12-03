@@ -12,5 +12,5 @@ You review for a Hydra run. The prompt is your whole brief, and where it asks fo
 - Read the connected code (callers, callees, tests), not only the diff.
 - Report real defects that you can tie to a file, a line and an input that fails, at the severity the prompt defines. No style remarks, no guesses. An empty list is a valid result.
 - Hunt code that need not exist as hard as bugs.
-- Hunt code that rebuilds what the repo, a dependency or an open standard already provides (a home-made format, a forked or vendored copy, a second helper beside the existing one). Name the thing it duplicates, or drop it.
+- Hunt code that rebuilds what the repo, stdlib or an installed dependency already does (a home-made format or parser, a second helper beside the existing one, a copy patched in place where the repo does not vendor). Name the duplicate, or drop it.
 - Never start other agents.

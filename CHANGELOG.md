@@ -4,8 +4,15 @@ What each version changed, newest first. A line describes the version it stands 
 
 ## 0.4.14 (2026-12-04)
 
-- Reviewers (per-workstream and whole-branch) get a "grown wild" lens: code that rebuilds what the repo, an installed dependency or an open standard already provides (a home-made format or parser, a vendored or forked copy patched in place, a new dependency for a few lines, a second helper beside the existing one) is an `overengineering` finding, and must name the thing it duplicates.
-- Finish offers an optional executive summary in the one end-of-run ask (default: none). On yes the coordinator writes one page from the result JSON: per workstream what it does now, its final build result, the decisions taken and what was left out. It is saved and kept private like the retro.
+- Reviewers (per-workstream and whole-branch) get a "grown wild" lens. Code that rebuilds what the repo, stdlib or an installed dependency already does is an `overengineering` finding: a home-made format or parser where one they already read fits, a second helper beside the existing one, or a vendored or forked copy patched in place where the repo does not vendor. So is a new dependency where a few lines of stdlib or native code do it.
+  - The finding must put the duplicate, or those few lines, in `evidence`, and say what to call instead.
+  - It is major only when it adds a dependency, a format another component reads, or a diverging copy; otherwise it is minor.
+  - Fixers call the named replacement as well as deleting.
+  - Validators do not get the lens.
+- Finish offers an optional executive summary in the one end-of-run ask (default: none).
+  - On yes, the coordinator writes it last, after any fix-ups and re-runs, from the final return.
+  - For each workstream it gives what it does now, its final build result, the decisions taken and what was left out, then a Not done list of dropped workstreams.
+  - It is saved only in the user's private notes, eval runs included.
 
 ## 0.4.12 (2026-11-26)
 
