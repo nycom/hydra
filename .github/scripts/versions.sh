@@ -11,7 +11,8 @@ IGNORE='(^|/)(tests?|evals|docs|design|\.github)/|\.test\.[a-z]+$|(^|/)(README|C
 
 plugins() { git ls-files ':(glob)**/.claude-plugin/plugin.json' | sed -E 's#/?\.claude-plugin/plugin\.json$##; s#^$#.#'; }
 manifest() { if [ "$1" = . ]; then echo .claude-plugin/plugin.json; else echo "$1/.claude-plugin/plugin.json"; fi; }
-field() { git show "$1:$(manifest "$2")" 2>/dev/null | jq -r ".$3 // empty"; }
+# A manifest missing at that ref (a new or moved plugin) reads as empty.
+field() { { git show "$1:$(manifest "$2")" 2>/dev/null || echo '{}'; } | jq -r ".$3 // empty"; }
 changed() { git diff --name-only "$1...HEAD" -- "$2" | grep -vE "$IGNORE" || true; }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }
 repo() { echo "${GITHUB_REPOSITORY:?}"; }
@@ -44,28 +45,37 @@ beta() {
   git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qam "Beta $tag"
   git tag "$tag" && git push -q origin "refs/tags/$tag"
   gh release create "$tag" --prerelease --title "Beta: PR #$pr, run $n" --notes "$list
-Try it (remove the main marketplace of the same name first, re-add it after):
+Try it: disable this plugin from any other marketplace (for example clawpit@claude-kit) and remove the main marketplace of the same name, then re-add them after:
 
     claude plugin marketplace add $(repo)#$tag"
 }
 
 release() {
-  local d name v tag prev
+  local d name v tag prev fail=0
   for d in $(plugins); do
     name=$(field HEAD "$d" name); v=$(field HEAD "$d" version)
     [ -n "$v" ] && [ -n "$name" ] || continue
     tag="$name-v$v"
-    git rev-parse -q --verify "refs/tags/$tag" >/dev/null && continue
-    prev=$(git tag -l "$name-v*" --sort=-v:refname | head -1)
-    git tag "$tag" && git push -q origin "refs/tags/$tag"
+    if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+      # Two PRs that bump to the same number merge cleanly; the second one's code would reach nobody.
+      if [ -n "$(git diff --name-only "$tag" HEAD -- "$d" | grep -vE "$IGNORE" || true)" ]; then
+        echo "::error file=$(manifest "$d")::$d changed since $tag without a new version: bump it in a PR"; fail=1; continue
+      fi
+      gh release view "$tag" >/dev/null 2>&1 && continue
+    else
+      git tag "$tag" && git push -q origin "refs/tags/$tag"
+    fi
+    prev=$(git tag -l "$name-v*" --sort=-v:refname | grep -vxF "$tag" | head -1 || true)
     gh release create "$tag" --title "$name $v" --generate-notes ${prev:+--notes-start-tag "$prev"}
   done
+  return $fail
 }
 
 prune() {
   local t
-  for t in $(gh release list --limit 200 --json tagName -q '.[].tagName' | grep -E "^beta-pr$1-r[0-9.]+$" || true); do
-    gh release delete "$t" --cleanup-tag --yes
+  # By tag, so a tag whose release was never made goes too.
+  for t in $(git ls-remote --tags origin "refs/tags/beta-pr$1-r*" | sed 's#.*refs/tags/##' | grep -E "^beta-pr$1-r[0-9.]+$" || true); do
+    gh release delete "$t" --cleanup-tag --yes 2>/dev/null || git push -q origin ":refs/tags/$t"
   done
 }
 
