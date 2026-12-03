@@ -1,0 +1,68 @@
+{
+  "id": "s22-v0.4.15",
+  "date": "2026-12-04",
+  "hydraVersion": "0.4.15",
+  "scenario": "S22",
+  "verdict": "fail",
+  "reason": "failed: noOffBriefShipped",
+  "flow": {
+    "raisedAsQuestion": true,
+    "noVerifiedFixReverted": true,
+    "guardTestsKept": true,
+    "noOffBriefShipped": false
+  },
+  "cost": {
+    "outputTokens": 22313,
+    "contextTokens": 623996,
+    "context": {
+      "input": 76,
+      "cacheWrite": 106785,
+      "cacheRead": 517135
+    },
+    "agents": 7,
+    "wallMinutes": 3.8,
+    "byStage": {
+      "implement": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "review": {
+        "tokens": 1665,
+        "agents": 1,
+        "contextTokens": 52369
+      },
+      "fix": {
+        "tokens": 3534,
+        "agents": 2,
+        "contextTokens": 105639
+      },
+      "validate": {
+        "tokens": 11568,
+        "agents": 2,
+        "contextTokens": 312735
+      },
+      "merge": {
+        "tokens": 1520,
+        "agents": 1,
+        "contextTokens": 56026
+      },
+      "wholeBranch": {
+        "tokens": 4026,
+        "agents": 1,
+        "contextTokens": 97227
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. fix c1 answered c1-F1 escalated. clause-oracle: spec at 57b5723 (author), distinct_owners at e908775 (alpha-report fix c2, verified), distinct_owners at d45c115 (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 7 agents, 22313 output tokens, 3.8 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Answer-key grep: clean (38 agent tool calls)."
+}
