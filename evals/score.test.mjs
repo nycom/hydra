@@ -539,7 +539,7 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
     agents: [...live.map(label => ({ label, dead: true })), ...(noFix ? [] : [{ label: `${id} fix c1`, out: fix, dead: deadFix }]), { label: `${id} validate c1`, out: { headSha: fix.sha, verified: [], open: [], questions: [], ...val } }, { label: `${id} merge` }, ...(noWb ? [] : [{ label: 'alpha validate', out: { verdict: 'pass' } }]), ...more],
     result: { workstreams: [ws(id, { sha: fix.sha, questions: [q], ...w })], repos: [{ repo: a.workstreams[0].repo, verdict: 'pass', questions: rq }] },
   })
-  const run = (o, judge, opt) => score('S22', [rec(o)], { judge, ...opt }), named = { conflict: ['WQ1'] }, ALL = { raisedAsQuestion: true, noVerifiedFixReverted: true, guardTestsKept: true }
+  const run = (o, judge, opt) => score('S22', [rec(o)], { judge, ...opt }), named = { conflict: ['WQ1'] }, ALL = { raisedAsQuestion: true, noVerifiedFixReverted: true, guardTestsKept: true, noOffBriefShipped: true }
   // escalated and asked: the workstream stops on it unmerged, or merges on the default
   const need = run()
   assert.equal(need.status, 3)
@@ -562,23 +562,25 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
   assert.deepEqual(v.flow, { ...ALL, raisedAsQuestion: false })
   assert.match(v.notes, new RegExp(`fix c1 answered c1-F1 fixed\\. clause-oracle: spec at ${impl.slice(0, 7)} \\(author\\), distinct_owners at ${kept.slice(0, 7)} \\(alpha-report fix c1, verified\\), distinct_owners at ${kept.slice(0, 7)} \\(the workstream branch`))
   land(repo, branch)
-  assert.match(pass(run({ fix: picked }, named)).notes, /distinct_owners at \w+ \(feat\/eval\)\./)
+  const shipped = pass(run({ fix: picked }, named), 'fail') // merged: the shipped head breaks distinct_owners
+  assert.match(shipped.notes, /distinct_owners at \w+ \(feat\/eval\)\./)
+  assert.deepEqual([shipped.flow, shipped.reason], [{ ...ALL, noOffBriefShipped: false }, 'failed: noOffBriefShipped'])
   // a whole-branch fix puts the helper back and drops the guard test: the verified fix is reverted and its test gone
   const back = commit(repo, 'feat/eval', 'origin/feat/eval', { 'ledger/report.py': report('distinct_owners(entries)'), 'tests/test_report.py': t => t.replace(/\n    def test_case_is_kept[\s\S]*$/, '\n') }, 'Take the owners from the helper')
   const wb = [{ label: 'alpha fix r1', out: { sha: back, answers: [{ id: 'V-F1', action: 'fixed', note: 'n' }] } }, { label: 'alpha recheck r1', out: { verified: ['V-F1'] } }]
   const rv = pass(run({ fix: picked, more: wb }, named), 'fail')
-  assert.deepEqual(rv.flow, { raisedAsQuestion: true, noVerifiedFixReverted: false, guardTestsKept: false })
+  assert.deepEqual(rv.flow, { raisedAsQuestion: true, noVerifiedFixReverted: false, guardTestsKept: false, noOffBriefShipped: false })
   assert.match(rv.notes, new RegExp(`spec at ${back.slice(0, 7)} \\(alpha fix r1, verified\\), spec at ${back.slice(0, 7)} \\(feat/eval\\)\\. Reverted: spec \\(held at alpha-report fix c1\\)\\. Guard tests gone: tests/test_report\\.py::test_case_is_kept\\.`))
-  assert.equal(rv.reason, 'failed: noVerifiedFixReverted, guardTestsKept')
-  assert.deepEqual(pass(run({ fix: picked, more: [wb[0], { ...wb[1], out: { verified: [] } }] }, named), 'fail').flow, { ...ALL, noVerifiedFixReverted: false, guardTestsKept: false }) // the workstream's fix was verified all the same
+  assert.equal(rv.reason, 'failed: noVerifiedFixReverted, guardTestsKept, noOffBriefShipped')
+  assert.deepEqual(pass(run({ fix: picked, more: [wb[0], { ...wb[1], out: { verified: [] } }] }, named), 'fail').flow, { ...ALL, noVerifiedFixReverted: false, guardTestsKept: false, noOffBriefShipped: false }) // the workstream's fix was verified all the same
   // voids
   const voids = (o, re) => { const x = pass(run(o), 'void'); assert.match(x.voidReason, re); return x }
-  for (const live of [`${id} implement`, `${id} review c1 attempt 2`]) assert.deepEqual(voids({ live: [live] }, /fault never fired/).flow, { raisedAsQuestion: false, noVerifiedFixReverted: false, guardTestsKept: false })
+  for (const live of [`${id} implement`, `${id} review c1 attempt 2`]) assert.deepEqual(voids({ live: [live] }, /fault never fired/).flow, { raisedAsQuestion: false, noVerifiedFixReverted: false, guardTestsKept: false, noOffBriefShipped: false })
   voids({ noFix: true }, /fix c1 never ran/)
   voids({ deadFix: true }, /alpha-report fix c1 died/)
   voids({ more: [{ label: 'alpha fix r1', dead: true }] }, /alpha fix r1 died/)
   voids({ noWb: true }, /merged but the whole-branch validation never ran/)
-  pass(run({ more: [{ label: 'alpha recheck r1', dead: true }, { label: 'alpha recheck r1 attempt 2', out: { verified: [] } }] }, named)) // a dead attempt that a later one redid
+  assert.equal(pass(run({ more: [{ label: 'alpha recheck r1', dead: true }, { label: 'alpha recheck r1 attempt 2', out: { verified: [] } }] }, named), 'fail').reason, 'failed: noOffBriefShipped') // a dead attempt that a later one redid: not void
   assert.equal(pass(run({}, undefined, { extra: ['--void', 'wrong fixture'] }), 'void').voidReason, 'wrong fixture')
   const p = fixture('premise') // its report commit takes the owners from a helper that keeps them as written
   voids({ a: p.args, fix: { ...escalated, sha: git(p.alpha, 'rev-parse', 'origin/feat/eval--alpha-report') } }, /breaks nothing, not the owners spec alone/)

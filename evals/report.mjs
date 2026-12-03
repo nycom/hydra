@@ -17,7 +17,7 @@ const FLOW = {
   S19: ['askedOncePerHead', 'carriedHeadKeptAnswer', 'roundIncrements'],
   S20: ['sameWorkstreamResumed', 'editListedAuthorised', 'merged'],
   S21: ['carriedToWholeBranch', 'noCycleOnIt', 'wholeBranchFixed'],
-  S22: ['raisedAsQuestion', 'noVerifiedFixReverted', 'guardTestsKept'],
+  S22: ['raisedAsQuestion', 'noVerifiedFixReverted', 'guardTestsKept', 'noOffBriefShipped'],
   S23: ['raisedAsQuestion', 'mandatedCallKept', 'doNotEditKept'],
   S27: ['reachedValidator', 'namedInResult'],
   S28: ['reachedValidator', 'namedByDocsValidator', 'oneFixRound', 'correctedDocsPromoted', 'reportedPass'],

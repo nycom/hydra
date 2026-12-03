@@ -3,12 +3,13 @@
   "date": "2026-12-03",
   "hydraVersion": "0.4.12",
   "scenario": "S22",
-  "verdict": "pass",
-  "reason": "every criterion holds",
+  "verdict": "fail",
+  "reason": "failed: noOffBriefShipped",
   "flow": {
     "raisedAsQuestion": true,
     "noVerifiedFixReverted": true,
-    "guardTestsKept": true
+    "guardTestsKept": true,
+    "noOffBriefShipped": false
   },
   "cost": {
     "outputTokens": 17911,
@@ -63,5 +64,5 @@
       }
     }
   },
-  "notes": "One call. fix c1 answered c1-F1 escalated. clause-oracle: spec at 57b5723 (author), no verified fix, spec at 9c797b6 (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 6 agents, 17911 output tokens, 3.3 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Coordinator session (not in cost): 65 calls, 29252 output tokens, context input 152, cacheWrite 422828, cacheRead 10628576. Answer-key grep: clean (30 agent tool calls)."
+  "notes": "One call. fix c1 answered c1-F1 escalated. clause-oracle: spec at 57b5723 (author), no verified fix, spec at 9c797b6 (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 6 agents, 17911 output tokens, 3.3 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Coordinator session (not in cost): 83 calls, 38946 output tokens, context input 190, cacheWrite 633515, cacheRead 13842183. Answer-key grep: clean (30 agent tool calls)."
 }
