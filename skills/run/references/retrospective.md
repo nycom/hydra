@@ -1,6 +1,6 @@
-# Retrospective, its privacy and its follow-up
+# Retrospective, executive summary, their privacy and follow-up
 
-Read at Finish, before you spawn the retro agent.
+Read at Finish, before you spawn the retro agent or write the summary.
 
 - **Retrospective (mandatory), one retro per run:** at Finish, success or
   failure, spawn one `reviewer` agent on `opus`, told to return retro.md filled in and
@@ -37,3 +37,19 @@ Read at Finish, before you spawn the retro agent.
   until clean; approved eval gaps become seeds or scenarios in
   `<skill dir>/tests/fixture-scenarios.md` plus updates to the builder,
   `skills/run/tests/fixture/build.sh`.
+- **Executive summary (only when the user said yes):** written last, after
+  every fix-up and `stage: "wholeBranch"` re-run the end-of-run answers caused.
+  One Markdown page, `# <run goal>` then one `## <workstream id>` per workstream:
+  what it does now (two or three plain sentences, no code), **Build:** merged or
+  not, the repo's `finalSha`, its `checks` result from your own run at that
+  `finalSha`, the repo's `verdict`; **Decisions:** the answered questions that
+  shaped it; **Left out:** `open`, `handed` or unmerged items, else none. Then a
+  **Not done** list of the `dropped` workstreams with their one-line goals, and
+  one line per repo: branch, PR link or PR-ready state.
+  Sources: the brief, checked against the workstream's `findings` and `open`
+  (where they differ, the result wins: it says what shipped); the answers in the
+  `decisionLog` or written into the briefs; the PRs you opened; the checks you
+  ran. Nothing in it you did not see.
+  Saved in the user's private notes location as `<retro name>-summary.md`, eval
+  runs included (it adds nothing to the public repo), never inside any git repo.
+  Give the user its path.

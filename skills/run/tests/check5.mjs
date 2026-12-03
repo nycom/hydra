@@ -169,6 +169,8 @@ await t('3/5/6/8/9 prompt asserts', async () => {
       assert(p[k].includes(s), `6: ${k} lacks ${s}`)
     assert(/critical unless the brief names it/.test(p[k]), `6: ${k} severity`)
   }
+  for (const k of ['a review c1', 'one review']) assert(/Grown wild: code that rebuilds what the repo, stdlib or an installed dependency already does/.test(p[k]) && /in evidence, else drop it/.test(p[k]), `6: ${k} grown-wild lens`)
+  for (const k of ['a validate c1', 'one validate']) assert(!p[k].includes('Grown wild'), `6: ${k} has no hunting lens`)
   for (const k of ['a review c1', 'one review']) assert(p[k].includes('__eq__') && /call counters/.test(p[k]) && /test-environment detection/.test(p[k]), `6: ${k} cheat lens`)
   const RO_TESTS = 'Pre-existing tests are read-only unless the brief names them. If a test or the gate contradicts the brief, or passing would need special-casing, return status blocked with a question — that is a valid outcome.'
   for (const k of ['a implement', 'a fix c1']) assert(p[k].includes(RO_TESTS), `6: ${k} read-only tests`)
