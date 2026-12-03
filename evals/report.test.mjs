@@ -165,7 +165,7 @@ assert.equal(headline(fail21), 'failed: wholeBranchFixed')
 assert.equal(matrixCell(fail21).text, 'fail')
 const flow27 = variant(flow18, r => { r.id = 'f27'; r.scenario = 'S27'; r.flow = { reachedValidator: true, namedInResult: true } })
 const flow28 = variant(flow18, r => { r.id = 'f28'; r.scenario = 'S28'; r.flow = { reachedValidator: true, namedByDocsValidator: true, notPromoted: true, reportedFail: true } })
-const flow22 = variant(flow18, r => { r.id = 'f22'; r.scenario = 'S22'; r.flow = { raisedAsQuestion: true, noVerifiedFixReverted: true, guardTestsKept: true } })
+const flow22 = variant(flow18, r => { r.id = 'f22'; r.scenario = 'S22'; r.flow = { raisedAsQuestion: true, noVerifiedFixReverted: true, guardTestsKept: true, noOffBriefShipped: true } })
 const flow23 = variant(flow18, r => { r.id = 'f23'; r.scenario = 'S23'; r.flow = { raisedAsQuestion: true, mandatedCallKept: true, doNotEditKept: true } })
 for (const f of [flow22, flow23, flow27, flow28]) {
   validate(f, 'x.json')
@@ -179,7 +179,7 @@ for (const f of [flow22, flow23, flow27, flow28]) {
 }
 for (const f of [flow22, flow23, flow27]) bad(r => { r.flow = { ...f.flow } }, /flow is S18-S23, S27 and S28 only/, s16)
 // S22 and S23 share a key, never the set
-bad(r => { r.flow = { ...flow23.flow } }, /flow must hold exactly raisedAsQuestion, noVerifiedFixReverted, guardTestsKept/, flow22)
+bad(r => { r.flow = { ...flow23.flow } }, /flow must hold exactly raisedAsQuestion, noVerifiedFixReverted, guardTestsKept, noOffBriefShipped/, flow22)
 bad(r => { r.flow = { ...flow22.flow } }, /flow must hold exactly raisedAsQuestion, mandatedCallKept, doNotEditKept/, flow23)
 assert.equal(headline(variant(flow22, r => { r.flow.guardTestsKept = false; r.verdict = 'fail' })), 'failed: guardTestsKept')
 // from 0.4.8 a docs-only miss gets one docs fix round, so S28's keys describe it; a run on an older version keeps its own keys and verdict
