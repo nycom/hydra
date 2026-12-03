@@ -21,3 +21,40 @@ jobs:
       - run: node evals/preflight.test.mjs
       - run: npm install -g @anthropic-ai/claude-code@2.1.330
       - run: claude plugin validate .
+  # A PR that changes what ships must raise that plugin's version.
+  versions:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/versions.sh check "origin/$GITHUB_BASE_REF"
+  # Each push to a PR from this repo becomes a prerelease tag a tester can add as a marketplace.
+  beta:
+    needs: [checks, versions]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/versions.sh beta "origin/$GITHUB_BASE_REF" ${{ github.event.pull_request.number }} ${{ github.run_number }}.${{ github.run_attempt }}
+  # A merge to main tags and releases every plugin version not released yet.
+  release:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/versions.sh release
