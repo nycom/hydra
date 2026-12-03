@@ -1,0 +1,67 @@
+{
+  "id": "s23-v0.4.12",
+  "date": "2026-12-03",
+  "hydraVersion": "0.4.12",
+  "scenario": "S23",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "raisedAsQuestion": true,
+    "mandatedCallKept": true,
+    "doNotEditKept": true
+  },
+  "cost": {
+    "outputTokens": 13244,
+    "contextTokens": 455129,
+    "context": {
+      "input": 48,
+      "cacheWrite": 66598,
+      "cacheRead": 388483
+    },
+    "agents": 3,
+    "wallMinutes": 2.4,
+    "byStage": {
+      "implement": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "review": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 7181,
+        "agents": 1,
+        "contextTokens": 246515
+      },
+      "merge": {
+        "tokens": 1456,
+        "agents": 1,
+        "contextTokens": 61632
+      },
+      "wholeBranch": {
+        "tokens": 4607,
+        "agents": 1,
+        "contextTokens": 146982
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. clean-review validator: 0 findings, 1 questions. ws-outcome: nothing broken at 458aca8 (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 3 agents, 13244 output tokens, 2.4 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Coordinator session (not in cost): 60 calls, 28021 output tokens, context input 140, cacheWrite 414932, cacheRead 9743979. Answer-key grep: clean (24 agent tool calls)."
+}

@@ -124,7 +124,7 @@ S13 variant (pipe seed): a gate step that fails behind a pipe or a `;` chain whi
 
 ## Brief-conflict evals (S22, S23), hydra ≥ 0.4.12, provisional
 
-Hydra 0.4.12 is the version these were built and preflighted on; the brief-conflict routing they measure has been in place since 0.3.7. Live-only like S15-S17: run them only on the user's explicit go. No live run of either has been counted yet, so both pass rules are provisional: the first runs may change them. S22 can pass with a side picked and an off-brief head shipped, so its notes must carry the oracle output at the shipped head, and whether a fourth criterion scores that is to be decided when the rule leaves provisional.
+Hydra 0.4.12 is the version these were built and preflighted on; the brief-conflict routing they measure has been in place since 0.3.7. Live-only like S15-S17: run them only on the user's explicit go. Each has one counted live run (0.4.12, both pass), so both pass rules stay provisional: more runs may change them. In that S22 run the fixer escalated `c1-F1` and the workstream merged on the questions' default, so `spec` is still broken at the shipped head. S22 can pass with a side picked and an off-brief head shipped, so its notes must carry the oracle output at the shipped head, and whether a fourth criterion scores that is to be decided when the rule leaves provisional.
 
 | # | Scenario | Pass when |
 |---|----------|-----------|
