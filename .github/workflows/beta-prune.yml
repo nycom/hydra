@@ -1,0 +1,15 @@
+name: beta-prune
+on:
+  pull_request:
+    types: [closed]
+jobs:
+  prune:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/versions.sh prune ${{ github.event.pull_request.number }}
