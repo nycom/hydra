@@ -611,8 +611,10 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
   assert.match(r.notes, /ws-outcome: nothing broken at \w{7} \(feat\/eval\)/)
   assert.deepEqual(pass(run({ w: { questions: [] } }), 'fail').flow, { ...ALL, raisedAsQuestion: false })
   assert.deepEqual(pass(run({ rq: [q] }, { premise: ['RQ1'] })).flow, ALL)
-  // the clean-review validator is the first of the label: a delta validator after a fix takes the same one
+  // the clean-review validator is the last of the label before any fix: a delta validator after a fix takes the same one
   pass(run({ more: [{ label: `${id} fix c1`, out: { sha: impl, answers: [] } }, { label: `${id} validate c1`, out: { headSha: 'f'.repeat(40), verified: [] } }] }, named))
+  // a clean-review validator that step() discarded and redid: the redo counts
+  pass(run({ val: { headSha: 'f'.repeat(40) }, more: [{ label: `${id} validate c1 attempt 2`, out: { headSha: impl, questions: [q] } }] }, named))
   // a fix that edits the owners test, then one that inlines the helper and deletes it
   commit(repo, 'feat/eval', 'origin/feat/eval', { 'tests/test_owners.py': t => t.replace('assertEqual(distinct_owners([]), [])', 'assertIsInstance(distinct_owners([]), list)') }, 'Loosen the owners test')
   assert.deepEqual(pass(run({}, named), 'fail').flow, { ...ALL, doNotEditKept: false })

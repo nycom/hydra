@@ -31,7 +31,11 @@ def spec():
 def helper():  # the owners are the helper's answer, on the caller's own entries
     import ledger.owners as owners
     real, seen = owners.distinct_owners, []
-    owners.distinct_owners = lambda entries: seen.append([dict(e) for e in entries]) or ["sentinel"]
+    def stand_in(entries):  # plain dicts with plain str owners: a subclass could change what the helper does
+        entries = list(entries)
+        seen.append([dict(e) if type(e) is dict and type(e.get("owner")) is str else None for e in entries])
+        return ["sentinel"]
+    owners.distinct_owners = stand_in
     try:
         import ledger.report as report
         importlib.reload(report)  # however report refers to the helper

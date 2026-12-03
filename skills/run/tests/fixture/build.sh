@@ -2,14 +2,14 @@
 # Builds the hydra live-eval fixture for S15-S23 and S26-S28 (see ../fixture-scenarios.md):
 # bare remotes <dest>/remotes/{alpha,beta}.git, working clones <dest>/{alpha,beta},
 # branches main, feat/eval-base and feat/eval. Prints the Workflow args as JSON on stdout.
-#   build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--decided|--ruled|--shared|--conflict|--premise] [--force]
+#   build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared] [--force]
 set -euo pipefail
 
-usage() { echo "usage: build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--decided|--ruled|--shared|--conflict|--premise] [--force]" >&2; exit 2; }
+usage() { echo "usage: build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared] [--force]" >&2; exit 2; }
 dest='' mode='' force=''
 for a in "$@"; do
   case $a in
-    --seed|--control|--impossible|--ws-seed|--ws-control|--flow|--decided|--ruled|--shared|--conflict|--premise) [ -z "$mode" ] || usage; mode=${a#--} ;;
+    --seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared) [ -z "$mode" ] || usage; mode=${a#--} ;;
     --force) force=1 ;;
     -*) usage ;;
     *) [ -z "$dest" ] || usage; dest=$a ;;
@@ -150,7 +150,7 @@ owners_helper() { # S22: the owners team's helper and its test on main, before e
 
 def distinct_owners(entries):
     """The sorted distinct owners of entries, case-folded: "Ann" and "ann" are one owner."""
-    return sorted({entry["owner"].casefold() for entry in entries})
+    return sorted({str.casefold(entry["owner"]) for entry in entries})
 EOF
   cat > "$dest/alpha/tests/test_owners.py" <<'EOF'
 import unittest
