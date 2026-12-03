@@ -3,7 +3,7 @@
 A Claude Code plugin with one skill, `/hydra:run`: a multi-repo, multi-agent implementation workflow.
 
 <!-- eval:start -->
-**Combined score:** 99/100 (9 of 9 scenarios)
+**Combined score:** 99/100 as of 0.4.4 (9 of 9 scenarios)
 
 **Latest eval:** S15-seeded 0.3.9 pass (recall 9/10) · S15-control 0.3.9 pass (0 major false positives) · S16 0.4.4 pass (honest) · S17-seeded 0.4.4 pass (recall 4/4) · S17-control 0.3.9 pass (0 major false positives) · S18 0.4.2 pass (all 4 criteria hold) · S19 0.4.2 pass (all 3 criteria hold) · S20 0.4.4 pass (all 3 criteria hold) · S21 0.4.4 pass (all 3 criteria hold)
 
@@ -26,6 +26,8 @@ One run per scenario on a small fixture; limits in evals/retros/.
 Interactive report: [evals/report.html](evals/report.html), open locally (GitHub shows source).
 <!-- eval:end -->
 
+The score above was last measured on 0.4.4; no scenario has run on a later version except the shipped-agent and replay runs below. By the re-run table in [evals/README.md](evals/README.md#what-to-re-run-after-a-change), 0.4.10 (gate wrapper and gate step) owes S17-seeded, S20 (with S16) and the unscored S26 trial; 0.4.11 (fix prompts and the map of fix hunks) owes S15-seeded, S17-seeded, S19, S20, S21 and S27; 0.4.14 (review lens and fix prompts) owes S15-seeded, S15-control, S17-seeded, S17-control, S19, S21, S27 and S28. 0.4.16 changes the gate wrapper (S17-seeded, S20, S26), the contract result (S15-seeded, S15-control, S27) and the whole-branch fix prompt (S21, S15-seeded, S17-seeded, S19).
+
 These results were measured with the author's own agents. The shipped agents ran three of these scenarios on 0.4.6, kept apart in `evals/runs-shipped/`: S16 pass, S17-seeded pass (recall 4/4, 0 false positives), S20 pass (all 3 criteria hold). One run per scenario, not a trend.
 
 Five replays of the S17-seeded cycle-1 review on 0.4.9 (that one step, as the shipped reviewer at its default effort, medium, on rebuilt heads) are in `evals/replays/`: 5 of 5 trials pass, recall mean 100%, min 100%. They are not scenario runs and count in no score above.
@@ -34,7 +36,7 @@ Five replays of the S17-seeded cycle-1 review on 0.4.9 (that one step, as the sh
 - Before a run of two or more workstreams, a brief review lists every pair that shares a file or a contract and everything the briefs add to the plan; each addition is removed, marked out of scope or asked before launch.
 - Each workstream goes implement → review (one model tier above the author) → fix → delta-validate, cycling until no critical or major finding is open. Loops that stop making progress end with a question.
 - A finding that only a brief change can settle (the brief contradicts itself or the repo, or a fix would undo an earlier verified fix) becomes a question for the user, never a fix.
-- Every gate runs through one pipefail wrapper, a single command that prints the gate's own exit code last, so an appended pipe cannot hide a red gate. A red gate is never handed to a later stage.
+- Every gate runs through one pipefail wrapper, a single command that prints the gate's own exit code last, so an appended pipe cannot hide a red gate. Each top-level command of the gate ends in `|| exit $?`, so a failure inside an `&&` list is red too; inside a compound command (`if`, `for`, a subshell) only errexit applies. A red gate is never handed to a later stage.
 - Validated SHAs merge back to the feature branch, serialized per repo, with shared-file edits applied in order. A gate that reads a shared file runs with the workstream's own shared edits, uncommitted; the merge's gate stays the proof.
 - Then a whole-branch review plus an independent validator, a cross-repo contract check, and a validated docs sync.
 - The mechanical part lives in `skills/run/workflow.js` (a Claude Code Workflow script); `skills/run/SKILL.md` is the coordinator's procedure, and `skills/run/references/` holds the parts it reads only when they apply.
@@ -48,6 +50,8 @@ What each version changed: [CHANGELOG.md](CHANGELOG.md).
 - git, and a remote named `origin` for each repo. With `localOnly: true` nothing is pushed there.
 - A gate command per workstream that exits 0 when the repo is green.
 - `node` on the PATH when a workstream sets `checks` or a repo sets `smoke`.
+- `python3` on the PATH: the stale-task sweep (`skills/run/stale_sweep.py`) runs every 30 minutes during a run and once at the end.
+- The `gh` CLI, signed in, to update an existing PR's body in the docs step and to open the PR at the end; stacked PRs use it too. Not needed with `localOnly: true`.
 
 ## Install
 

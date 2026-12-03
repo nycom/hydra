@@ -2,6 +2,15 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.16 (2026-12-04)
+
+- The gate wrapper no longer reads a failed `&&` list as green. Errexit ignores a failure of any command of an `&&` list but the last, so `false && x` followed by another line or `;` exited 0. The script now ends each top-level command of a gate (each line, and each part split by `;`) with ` || exit $?`, so the joined gates of a repo fail on any line. Compound commands, heredoc bodies, comments and continued lines stay as written; inside a compound errexit alone decides, and a gate the script cannot read passes as written.
+- A contract check that did not pass is never a silent pass. A dead, crashed or budget-skipped check returns verdict `fail` with no findings (a crash used to return `null`), and with no open blocker that now raises one top-level question (default: re-run stage "wholeBranch" with every repo). The default path needs `crossRepo.verdict` `pass` or `null`.
+- A fix-up re-run with `stage: "wholeBranch"` keeps every repo of a multi-repo run, so the contract check runs, and takes the last full-stage result's `carryForward` without `resume`. There it reads only `workstreams[].sharedEdits`, so the docs step keeps the merges' shared edits as limits; earlier shared-edits findings are not reopened.
+- The whole-branch fixer calls what an over-engineering finding names as well as deleting, as the workstream fixer has since 0.4.14.
+- The README headline score names the version it was measured on (as of 0.4.4) and lists the scenarios owed for 0.4.10, 0.4.11, 0.4.14 and 0.4.16; `evals/report.test.mjs` warns when `plugin.json` is ahead of the newest scored run. README Requirements list `python3` and `gh`.
+- The default prompts grew once (prompt-size pin 78106 to 78279): each gate line shown carries ` || exit $?`.
+
 ## 0.4.14 (2026-12-04)
 
 - Reviewers (per-workstream and whole-branch) get a "grown wild" lens. Code that rebuilds what the repo, stdlib or an installed dependency already does is an `overengineering` finding: a home-made format or parser where one they already read fits, a second helper beside the existing one, or a vendored or forked copy patched in place where the repo does not vendor. So is a new dependency where a few lines of stdlib or native code do it.

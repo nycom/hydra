@@ -74,7 +74,8 @@ unless a question already names that finding; the docs agent fixes the ones that
 hold, the validator returns in `verified` those that no longer do, and a promoted docs
 pass settles them as `fixed`; one that still holds is no finding and does not fail the
 docs. *Limits:* the shared edits the merges applied (a resume takes the earlier calls'
-from `carryForward`; a `stage: "wholeBranch"` run knows none). The docs agent, the docs
+from `carryForward`; a `stage: "wholeBranch"` re-run takes them from the `carryForward` it is
+passed, and reads nothing else of it). The docs agent, the docs
 fixer and the validator all get them: a line an edit put in a file may be corrected
 where it is false, never otherwise extended or reworded; a docs change that does so is a
 major docs finding and the fix round takes it back, keeping only a correction of what
@@ -150,8 +151,16 @@ merge result without both SHAs, or a feature branch that had moved past its
 base always gets the integrated review.
 
 **Gate wrapper:** every gate an agent runs goes through one fixed wrapper,
-`bash -c '(set -eo pipefail\n<gate>\n); echo "gate exit=$?"'`, so a failure behind a
-pipe or a `;` chain is red, and only `gate exit=0` is green. It is one command: a
+`bash -c '(set -eo pipefail\n<gate>\n); echo "gate exit=$?"'`, where the script ends each
+top-level simple command or list of the gate (each line, and each part of a line split by `;`)
+with ` || exit $?`. Errexit ignores a failure of any command of an `&&` list but the last
+(`false && x` followed by another line exits 0 under `set -e`), so without that the gate
+could read green. With it a failure behind a pipe, a `;` chain or an `&&` list is red, and
+only `gate exit=0` is green. Compound commands (`if`, `for`, `while`, `case`, `{ }`, `( )`,
+function definitions), heredoc bodies, comments and continued lines stay as written, so
+inside a compound errexit alone decides; a gate the script cannot read (an unclosed quote,
+heredoc or compound) is passed as written. The gates of a repo's workstreams join one per
+line. It is one command: a
 pipe an agent appends (`| tail -8`) cannot replace the gate's exit code. A non-zero exit
 whose every failure is allowed by the green rules (known-red, known-flaky, or
 proven flaky by the rerun rule) is not red, but the wrapper stopped there, so the

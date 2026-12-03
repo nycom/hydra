@@ -69,7 +69,9 @@ await t('1a every prompt with a gate shows it as one bash -c command, nothing af
 const CASES = [ // gate, its own exit code
   ['false', 1], ['true', 0], ['exit 3', 3], ['true\nfalse\ntrue', 1], ['echo one\necho two', 0],
   ['false | cat', 1], ['false; true', 1], [`test 'a b' = "a b"`, 0], [`sh -c 'exit 4'`, 4],
-  ['true # every suite', 0], ['cat <<EOF\nsuite\nEOF', 0], ['cat >/dev/null <<EOF\nsuite\nEOF\nfalse', 1]]
+  ['true # every suite', 0], ['cat <<EOF\nsuite\nEOF', 0], ['cat >/dev/null <<EOF\nsuite\nEOF\nfalse', 1],
+  ['false && true\ntrue', 1], ['false && true; true', 1], ['true &&\n  false\ntrue', 1], ['false || true', 0],
+  ['if false; then true; else true; fi\ntrue', 0], ['cat >/dev/null <<-EOF\n\tx && y; false\n\tEOF\ntrue', 0], ["echo 'a;b' && (exit 5); true", 5]]
 await t('1b with | tail -1 appended to the bash -c command it still prints the gate\'s own exit code, in a real shell', async () => {
   for (const [gate, code] of CASES) {
     const cmd = shown((await go({ cycles: 1, workstreams: [ws('a', { gate })] })).prompts['a implement'])

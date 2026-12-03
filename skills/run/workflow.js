@@ -139,7 +139,7 @@ for (const [who, g] of [...W.flatMap(w => [[`workstream ${w.id}`, w.gate], [`wor
 // carryForward: what git cannot say, handed from a paused or incomplete result to its resume (findings, settled ledgers, passed whole-branch passes)
 const CF = A.carryForward || {}
 if (typeof CF !== 'object' || Array.isArray(CF)) throw new Error('carryForward must be the carryForward object of the result being resumed')
-if (A.carryForward && !A.resume) throw new Error('carryForward is only for a resume: set resume too')
+if (A.carryForward && !A.resume && STAGE !== 'wholeBranch') throw new Error('carryForward is only for a resume or a stage "wholeBranch" re-run: set resume too')
 if (CF.call != null && !(Number.isInteger(CF.call) && CF.call >= 1)) throw new Error('carryForward.call must be a positive integer (the call that returned it)')
 // this call's ordinal: resumeFromRunId keeps the run id, so the probe tells a 2nd resume from the 1st by it
 const CALL = (CF.call ?? 0) + 1
@@ -147,7 +147,8 @@ for (const [id, x] of Object.entries(CF.workstreams || {})) {
   if (!byId[id]) throw new Error(`carryForward.workstreams.${id}: no workstream ${id}`)
   for (const k of ['handed', 'open', 'findings', 'sharedEdits']) if (x[k] != null && !Array.isArray(x[k])) throw new Error(`carryForward.workstreams.${id}.${k} must be an array`)
 }
-const CF_REPOS = Object.fromEntries(Object.entries(CF.repos || {}).map(([repo, x]) => [norm(repo), x]))
+// a wholeBranch re-run reads only the shared edits: its own pass settles the rest again
+const CF_REPOS = STAGE === 'wholeBranch' ? {} : Object.fromEntries(Object.entries(CF.repos || {}).map(([repo, x]) => [norm(repo), x]))
 for (const [repo, x] of Object.entries(CF_REPOS)) {
   if (!repoMap[repo]) throw new Error(`carryForward.repos: ${repo} has no workstream in this run`)
   if (x.shared != null && !Array.isArray(x.shared)) throw new Error(`carryForward.repos ${repo}: shared must be an array`)
@@ -202,9 +203,96 @@ const flakySeen = {}
 const noteFlaky = (repo, r) => { for (const t of r?.gate?.flaky || []) (flakySeen[repo] ||= new Set()).add(t) }
 const flakyOf = repo => [...(flakySeen[repo] || [])]
 const GREEN = (knownRed, repo) => `${knownRed.length ? `Green = everything passes except exactly these known-red tests (recorded at the base): ${knownRed.join(', ')}. Any other failure is red; report any known-red that now passes.` : 'Green = every test passes.'}${flakyOf(repo).length ? ` Known flaky in this run (intermittent at head and base): ${flakyOf(repo).join(', ')}. If one of these fails, rerun it once alone and skip the base rerun: green on the rerun = flaky, not red; red again = a failure.` : ''} Never invent your own allowed failures.`
-// the fixed wrapper: pipefail and errexit, so a failure behind a pipe or a ; chain is red, and the exit code is printed last.
+// Ends every top-level simple command list of a gate with || exit $?, so a failure errexit ignores
+// (any command of an && list but the last) still fails the gate. Compound commands, heredoc bodies,
+// comments and continued lines stay as written; a gate it cannot read is returned unchanged.
+const STRICT = gate => {
+  const s = gate, n = s.length, out = [], stack = [], docs = []
+  const OPEN = { if: 'fi', case: 'esac', for: 'done', select: 'done', while: 'done', until: 'done', '{': '}', '[[': ']]' }
+  let i = 0, from = 0, end = -1, compound = false, bg = false, cmd = true, cont = false
+  const close = at => {
+    out.push(end >= 0 && !compound && !bg ? `${s.slice(from, end)} || exit $?${s.slice(end, at)}` : s.slice(from, at))
+    from = at; end = -1; compound = bg = false
+  }
+  const quoted = j => { // index after the quote or $( ${ group opening at j, or -1
+    const q = s[j]
+    if (q === "'") { const k = s.indexOf("'", j + 1); return k < 0 ? -1 : k + 1 }
+    if (q === '"' || q === '`') { for (let k = j + 1; k < n; k++) { if (s[k] === '\\') k++; else if (s[k] === q) return k + 1 } return -1 }
+    const [o, c] = s[j + 1] === '{' ? '{}' : '()'
+    let d = 0
+    for (let k = j + 1; k < n; k++) {
+      if (s[k] === '\\') k++
+      else if (`'"\``.includes(s[k])) { k = quoted(k) - 1; if (k < 0) return -1 }
+      else if (s[k] === o) d++
+      else if (s[k] === c && !--d) return k + 1
+    }
+    return -1
+  }
+  const word = j => { // index after the word starting at j, or -1
+    while (j < n && !/[\s;&|<>()]/.test(s[j])) {
+      if (s[j] === '\\') j += 2
+      else if (`'"\``.includes(s[j]) || (s[j] === '$' && '({'.includes(s[j + 1]))) { j = quoted(j); if (j < 0) return -1 }
+      else j++
+    }
+    return j
+  }
+  while (i < n) {
+    const c = s[i], two = s.slice(i, i + 2)
+    if (two === '\\\n') { i += 2; continue }
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '#' && (i === 0 || /[\s;&|()]/.test(s[i - 1]))) { while (i < n && s[i] !== '\n') i++; continue }
+    if (c === '\n') {
+      if (!stack.length && !cont) close(i)
+      cmd = true; i++
+      for (const { tag, dash } of docs.splice(0)) { // skip each heredoc body through its delimiter line
+        for (;;) {
+          if (i >= n) return gate
+          const k = s.indexOf('\n', i), e = k < 0 ? n : k
+          const line = s.slice(i, e)
+          i = k < 0 ? n : k + 1
+          if ((dash ? line.replace(/^\t+/, '') : line) === tag) break
+        }
+      }
+      continue
+    }
+    if (two === ';;' || (c === ';' && stack.at(-1) === 'esac')) { i += two === ';;' ? 2 : 1; cmd = true; continue }
+    if (c === ';') { if (!stack.length) close(i); i++; cmd = true; cont = false; continue }
+    if (two === '&&' || two === '||' || two === '|&') { i += 2; cmd = cont = true; continue }
+    if (c === '|') { i++; cmd = cont = true; continue }
+    if (c === '&' && s[i + 1] !== '>') { if (!stack.length) { bg = true; close(i) } i++; cmd = true; cont = false; continue }
+    if (c === '<' || c === '>' || c === '&') { // a redirection; << starts a heredoc
+      const op = /^(<<-|<<<|&>>|>>|<<|<&|>&|<>|>\||&>)/.exec(s.slice(i))?.[0] || c
+      i += op.length
+      while (s[i] === ' ' || s[i] === '\t') i++
+      if (op === '<<' || op === '<<-') {
+        const dash = op === '<<-'
+        const k = word(i); if (k <= i) return gate
+        docs.push({ tag: s.slice(i, k).replace(/['"\\]/g, ''), dash }); i = end = k
+      }
+      cont = false; continue
+    }
+    if (c === '(') { if (!stack.length) compound = true; stack.push(')'); i++; end = i; cmd = true; cont = false; continue }
+    if (c === ')') {
+      if (stack.at(-1) === ')') stack.pop(); else if (stack.at(-1) !== 'esac') return gate
+      i++; end = i; cmd = true; cont = false; continue
+    }
+    const k = word(i); if (k < 0) return gate
+    const w = s.slice(i, k)
+    i = end = k; cont = false
+    if (!cmd) { if (w === ']]' && stack.at(-1) === ']]') { stack.pop(); cmd = false } continue }
+    if (OPEN[w]) { if (!stack.length && w !== '[[') compound = true; stack.push(OPEN[w]); cmd = !['case', 'for', 'select', '[['].includes(w) }
+    else if (['fi', 'esac', 'done', '}'].includes(w)) { if (stack.at(-1) !== w) return gate; stack.pop(); cmd = false }
+    else if (w === 'function') { if (!stack.length) compound = true; cmd = false }
+    else cmd = ['then', 'do', 'else', 'elif', '!', 'time'].includes(w) || /^[A-Za-z_]\w*=/.test(w)
+  }
+  if (stack.length || docs.length) return gate
+  close(n)
+  return out.join('')
+}
+// the fixed wrapper: pipefail and errexit, and STRICT ends each top-level list with || exit $?, so a failure behind a pipe,
+// a ; chain or any command of an && list is red; inside a compound command errexit alone still decides. The exit code is printed last.
 // One command, so a pipe an agent appends cannot replace the exit code; ) on its own line, so a gate may end in a comment or a heredoc.
-const GATE_CMD = gate => `bash -c ${sq(`(set -eo pipefail\n${gate}\n); echo "gate exit=$?"`)}`
+const GATE_CMD = gate => `bash -c ${sq(`(set -eo pipefail\n${STRICT(gate)}\n); echo "gate exit=$?"`)}`
 // a known-red or flaky failure makes the exit non-zero and stops the chain, so the rest of the gate still has to run
 const WRAPPED = 'Run it through exactly this wrapper (pipefail; it stops at the first failing command and prints the exit code last). "gate exit=0" is green. Any other exit is red unless every failure it printed is allowed by the green rules below (a known-red or known-flaky test, or one the flaky rule proves intermittent); then run each command after the failing one through the same wrapper too, so no suite stays unrun, and judge them all. Nothing is ever pushed on a red gate'
 const GATE = (gate, knownRed, repo, quick) => `${quick ? 'Quick gate, green before every push (validators, the merge, the whole-branch pass and docs run the full gate)' : 'Full gate, green before every push — every suite the repo defines (unit, typecheck, build, Playwright/e2e where present), not just "test"'}. ${WRAPPED}:\n${GATE_CMD(gate)}\n${GREEN(knownRed, repo)}\nRun gates in the foreground or with the harness's background-run. Never write pgrep -f wait loops (they match their own command line and never exit); if a wait is unavoidable, use wait $pid, kill -0 $pid, or a bracketed pattern like pgrep -f "[m]vnw".`
@@ -1045,7 +1133,7 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
 ${JSON.stringify(findings)}
 ${ALSO(findings)}
 ${(x => x.length ? `Handed findings (${x.join(', ')}) are this pass's to fix in any file, pre-existing tests included (never escalated for that), unless a brief or finding names that file by path, directory or glob as not to be edited: escalate that one. A clause that names no path, directory or glob does not bar a handed fix.\n` : '')(handed.filter(h => findings.some(f => f.id === h.id)).map(h => h.id))}${softAsked.length ? `Optional questions the workstreams raised earlier (they continued on the defaults), still open for the user:\n${JSON.stringify(softAsked.map(({ w, ...q }) => q))}\n${SETTLES}\n` : ''}Set up: worktree wb-fix${round}, detached at ${head} (fetch first); push to the side branch ${side}, never to ${r.featureBranch}: it fast-forwards to your fix only after the recheck passes. If ${O}/${side} already exists and contains ${head}, an earlier attempt of this step pushed it: continue from it; if it does not contain ${head}, it is a leftover of an earlier run: delete it first (git push ${O} --delete ${side}).
-Critical and major: resolve every one (red-verified tests for bug fixes; defensible answers to questions; delete what over-engineering findings name). ${ESCALATE}${STOP_FIX && ' ' + STOP_FIX.trim()} Minor, including those carried from the workstream cycles: fix only if it is a one-liner, otherwise decline with a reason. ${SCOPE_FIX}
+Critical and major: resolve every one (red-verified tests for bug fixes; defensible answers to questions; delete what over-engineering findings say to delete and call what they name instead). ${ESCALATE}${STOP_FIX && ' ' + STOP_FIX.trim()} Minor, including those carried from the workstream cycles: fix only if it is a one-liner, otherwise decline with a reason. ${SCOPE_FIX}
 Nothing to change (all answered, declined or escalated): no commit, no push, sha = ${head} (or the ${O}/${side} head if an earlier attempt pushed it), ok = true.
 Never merge a workstream branch: an unmerged workstream is the coordinator's call. If you change the source of a generated file, ${c.regen ? `rerun: ${c.regen}` : 'regenerate it with the repo\'s own script'}.
 ${ACC_READ}${LADDER}
@@ -1190,8 +1278,9 @@ const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || '
 const driftWanted = !!A.decisionLog && shipped && !paused
 const driftShort = driftWanted && short('drift audit') // short last: it records a stop only when the audit would run
 const driftRan = driftWanted && !driftShort
-const [crossRepo, docs, driftOut] = await parallel([
-  async () => REPOS.length < 2 || !shipped || paused ? null : short('contracts') ? { verdict: 'fail', sections: 'skipped: token budget below the reserve', findings: [] } : step(
+const xWanted = REPOS.length >= 2 && shipped && !paused
+const [xOut, docs, driftOut] = await parallel([
+  async () => !xWanted ? null : short('contracts') ? { verdict: 'fail', sections: 'skipped: token budget below the reserve', findings: [] } : step(
     `Cross-repo wire-contract check, run once every repo is final. Pinned heads:
 ${PINS}
 ${RO('<repo>', 'contracts')}
@@ -1305,6 +1394,8 @@ If you cannot read the decision log or a repo: ok=false, the reason in notes; st
 ${RO(REPOS[0].repo, 'drift')}`,
     { label: 'drift', phase: 'Drift audit', agentType: TYPE.reviewer, model: 'fable', schema: DRIFT_OUT }) : null,
 ])
+// a contract check that should have run and returned nothing (it crashed) is a fail, never a null that reads as a one-repo run
+const crossRepo = xWanted && !xOut ? { verdict: 'fail', sections: 'the contract check crashed and returned nothing', findings: [] } : xOut
 // a failed audit's items are kept as unconfirmed, never questions: with the log unread every change looks undecided, and each item's default is a revert
 const drift = !driftRan ? { verdict: 'skipped', items: [], unconfirmed: [], sections: '', notes: driftShort ? ['token budget below the reserve'] : [] }
   : !driftOut ? { verdict: 'died', items: [], unconfirmed: [], sections: '', notes: [died('drift agent', 'drift')] }
@@ -1325,7 +1416,10 @@ const docsOut = d => d && { ...d, findings: d.findings.map(brief) }
 // Contracts have no fix loop: an open cross-repo blocker is the user's call, with the contract check's own recipe.
 const xBlockers = (crossRepo?.findings || []).filter(blocking) // a blocker counts whatever the verdict says, as in docs
 const fixUp = 'apply the recipe with a fix-up implementer per repo, then re-run stage "wholeBranch" with every repo of the contract'
-const contractQ = xBlockers.length ? [{ q: `The cross-repo contract check left these open: ${xBlockers.map(brief).join('; ')}. Nothing fixes contracts inside the run. The contract check's recipe: ${crossRepo.sections || xBlockers.map(f => f.issue).join(' ')}. How should it be resolved?`, options: [fixUp, 'accept the drift as known debt', 'change the contract or the briefs (say how)'], default: fixUp }] : []
+const xRerun = 're-run stage "wholeBranch" with every repo to check the contracts again'
+const contractQ = xBlockers.length ? [{ q: `The cross-repo contract check left these open: ${xBlockers.map(brief).join('; ')}. Nothing fixes contracts inside the run. The contract check's recipe: ${crossRepo.sections || xBlockers.map(f => f.issue).join(' ')}. How should it be resolved?`, options: [fixUp, 'accept the drift as known debt', 'change the contract or the briefs (say how)'], default: fixUp }]
+  // a dead, crashed or budget-skipped check fails with no findings: no contract was verified
+  : crossRepo && crossRepo.verdict !== 'pass' ? [{ q: `The cross-repo contract check did not pass (verdict ${crossRepo.verdict}) and left no blocker: ${crossRepo.sections || 'no sections'}. No contract between the repos is verified. How should it go on?`, options: [xRerun, 'ship without the contract check'], default: xRerun }] : []
 // the coordinator asks once from here: every workstream and repo question, tagged with where it came from
 const tagged = (who, qs) => uniqQ(qs).map(q => ({ ...q, q: `${who}: ${q.q}` }))
 const questions = [...contractQ, ...wsResults.flatMap(w => tagged(w.id, w.questions || [])), ...repoResults.flatMap(r => tagged(name(r.repo), r.questions || []))]

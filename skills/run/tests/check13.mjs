@@ -119,10 +119,12 @@ await t('2b with no sections the finding issue is the recipe', async () => {
 await t('2d an open contract blocker asks even when the verdict says pass', async () => {
   const { r } = await go(two, { contracts: () => ({ ...D9, verdict: 'pass' }) })
   assert(r.questions.length === 1 && r.questions[0].q.includes('X-F1'), JSON.stringify(r.questions)) })
-await t('2c (control) a pass, a minor-only fail or a dead contract agent asks nothing', async () => {
-  for (const c of [{}, { ...D9, findings: [F('X-F2', 'minor')] }, null]) {
+await t('2c (control) a pass asks nothing; a minor-only fail or a dead contract agent asks only whether to re-run the check', async () => {
+  const { r } = await go(two, { contracts: () => ({}) })
+  assert.deepEqual(r.questions || [], [])
+  for (const c of [{ ...D9, findings: [F('X-F2', 'minor')] }, null]) {
     const { r } = await go(two, { contracts: () => c })
-    assert.deepEqual(r.questions || [], [], JSON.stringify(c))
+    assert(r.questions.length === 1 && /contract check did not pass/.test(r.questions[0].q), JSON.stringify(r.questions))
   } })
 
 // 3a. a promote that succeeded but left a step undone says so
