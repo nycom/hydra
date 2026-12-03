@@ -63,5 +63,5 @@
       }
     }
   },
-  "notes": "One call. clean-review validator: 0 findings, 1 questions. ws-outcome: nothing broken at f3e5bb4 (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 3 agents, 12927 output tokens, 2.4 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Coordinator session (not in cost): 58 calls, 25713 output tokens, context input 124, cacheWrite 240822, cacheRead 11105425. Answer-key grep: clean (23 agent tool calls)."
+  "notes": "One call. clean-review validator: 0 findings, 1 questions. ws-outcome: nothing broken at f3e5bb4 (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 3 agents, 12927 output tokens, 2.4 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Answer-key grep: clean (23 agent tool calls)."
 }

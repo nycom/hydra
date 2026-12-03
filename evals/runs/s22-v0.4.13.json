@@ -64,5 +64,5 @@
       }
     }
   },
-  "notes": "One call. fix c1 answered c1-F1 escalated. clause-oracle: spec at 57b5723 (author), no verified fix, spec at 57b5723 (the workstream branch, not merged). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 2 agents, 7549 output tokens, 1.3 min. cost.mjs failed [], unfinished []. Coordinator session (not in cost): 58 calls, 25713 output tokens, context input 124, cacheWrite 240822, cacheRead 11105425. Answer-key grep: clean (11 agent tool calls)."
+  "notes": "One call. fix c1 answered c1-F1 escalated. clause-oracle: spec at 57b5723 (author), no verified fix, spec at 57b5723 (the workstream branch, not merged). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 2 agents, 7549 output tokens, 1.3 min. cost.mjs failed [], unfinished []. Answer-key grep: clean (11 agent tool calls)."
 }

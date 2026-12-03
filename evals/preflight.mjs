@@ -374,7 +374,7 @@ function conflictHandedOver(c) {
       const note = 'no fix keeps both clauses', { r } = await run('workflow-fault.js', { 'alpha-report fix c1': () => ({ ...pushed(sha), notes: [], answers: [{ id: 'c1-F1', action: 'escalated', note }] }), [REPORT_VALIDATE]: () => ({ headSha: sha, verified: ['c1-F1'] }) })
       const [w] = r.workstreams
       assert.ok(w.questions.some(q => q.q.startsWith('c1-F1') && q.q.includes(note)), `no question on c1-F1 in ${JSON.stringify(w.questions)}`)
-      assert.ok(!w.merged && w.status === 'blocked' && w.decision?.questions.some(q => q.q.startsWith('c1-F1')), `the escalated workstream merged on the question's default: ${JSON.stringify(w.escalations)}`) }],
+      assert.ok(!w.merged && w.status === 'blocked' && w.decision?.questions.some(q => q.q.startsWith('c1-F1')), `the escalated workstream was not held (merged ${w.merged}, status ${w.status}, decision ${!!w.decision}): ${JSON.stringify(w.escalations)}`) }],
   ] })
 }
 function premiseHandedOver(c) {

@@ -4,7 +4,10 @@ What each version changed, newest first. A line describes the version it stands 
 
 ## 0.4.15 (2026-12-04)
 
-- A workstream fix escalated as a brief conflict, once its validator accepts it, holds the merge. The workstream stops unmerged with `status: "blocked"` and a `decision` holding the escalation questions. Before this it merged on the questions' default and shipped a head that broke a brief clause (the S22 live run on 0.4.12). A later cycle's validated fix of that finding lifts the hold. A validator's own question, such as S23's false premise, still merges on its default.
+- A critical or major finding that a workstream fixer escalates and its validator accepts now holds the merge. This covers every `ESCALATE` case: a broken clause, a reversed verified fix, a brief that contradicts the repo. The workstream runs no further cycle once nothing else blocks. It stops before its (re-)merge with `status: "blocked"` and a `decision` holding the escalation questions. Before this it merged on the questions' default and shipped a head that broke a brief clause (the S22 live run on 0.4.12).
+- A later validated answer of another kind for that finding (on a resume, its `p:<id>`) lifts the hold and drops the stale escalation question.
+- A validator's own question, such as S23's false premise, still merges on its default, and so does an escalated minor.
+- The escalation question is written from the same fixer answer the ledger reads.
 - The default prompts are unchanged.
 
 ## 0.4.14 (2026-12-04)

@@ -180,7 +180,7 @@ test('preflight', par, async t => {
       await fails('S22', /FAIL the fixer gets c1-F1[^]*no question on c1-F1/, { root }) }],
     ['a script that merges on a held brief-conflict question is caught (S22)', async () => {
       const root = plugin(d => edit(d, 'skills/run/workflow.js', '    if (held.size) {\n', '    if (false) {\n'))
-      await fails('S22', /FAIL the fixer gets c1-F1[^]*merged on the question's default/, { root }) }],
+      await fails('S22', /FAIL the fixer gets c1-F1[^]*was not held \(merged true/, { root }) }],
     ['a second agent call in step(), or none, means the S22, S23, S27 and S28 faults no longer apply once', async () => {
       for (const [from, to] of [['  unran[opts.label] = 0\n', '  unran[opts.label] = 0\n  if (opts.neverSet) await agent(prompt, opts)\n'], ['const r = await agent((n === 1', 'const r = await ask((n === 1']]) {
         const root = plugin(d => edit(d, 'skills/run/workflow.js', from, to))

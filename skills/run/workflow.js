@@ -456,7 +456,7 @@ const fabricated = (r, from) => !r?.ok ? '' : /^0{40}$/.test(r.sha) ? 'an all-ze
 // The script can't see tool calls; command turns a silent skip into an explicit claim.
 // An accepted escalation is the user's call: if no fixer question names its id, one is made from the finding, so it always reaches the user.
 const names = (q, id) => new RegExp(`^\\W*${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q)
-const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x => x.id === f.id && x.action === 'escalated'); return a && !(fix.questions || []).some(q => names(q.q, f.id)) ? [{ q: `${f.id} (${f.where}: ${f.issue}) was escalated by the fixer: ${a.note}. How should it be resolved?`, options: ['keep the current code and tests', 'change the brief or spec so a fix is clear (say how)'], default: 'keep the current code and tests' }] : [] })
+const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x => x.id === f.id); return a?.action === 'escalated' && !(fix.questions || []).some(q => names(q.q, f.id)) ? [{ q: `${f.id} (${f.where}: ${f.issue}) was escalated by the fixer: ${a.note}. How should it be resolved?`, options: ['keep the current code and tests', 'change the brief or spec so a fix is clear (say how)'], default: 'keep the current code and tests' }] : [] })
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -610,7 +610,13 @@ async function runWorkstream(w) {
   const reasons = () => decisions.length ? `\nThe author's recorded decisions — form your findings from the diff and brief first, then read these; don't grill one whose why is sound:\n${JSON.stringify(decisions)}\n` : ''
 
   let carry = [] // open findings handed to the next review
-  const held = new Set() // ids a validator accepted as escalated brief conflicts: the user's call, so they hold the merge
+  // critical/major ids a validator accepted as escalated: the user's call, so they hold the merge. A resume reopens them as p:<id> blockers,
+  // so the user's answer reaches a fixer; an escalated minor merges with its question, like any minor
+  const held = new Set()
+  const hold = (f, on) => {
+    if (on && blocking(f)) return held.add(f.id)
+    if (held.delete(f.id)) out.questions = out.questions.filter(q => !names(q.q, f.id)) // settled: its escalation question is stale
+  }
   let rejected = null // a rejected merge goes back to the author once, as an integration critical
   const given = [].concat(HUMAN[w.id] ?? []) // the user's answers, earliest first
   const used = new Set() // indexes of the answers applied in this call
@@ -819,7 +825,7 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
             const status = fix.answers.find(a => a.id === f.id)?.action || 'fixed'
             if (f.where === 'gate' && (status === 'carried' || !val.gate.green)) continue // never handed, and only a green gate settles it
             ledger.push({ id: f.id, where: f.where, issue: f.issue, status })
-            status === 'escalated' ? held.add(f.id) : held.delete(f.id)
+            hold(f, status === 'escalated')
             settle(book, f.id, status)
           }
         settleGate(book, val.gate)
@@ -861,6 +867,7 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
       }
 
       const open = carry.some(blocking)
+      if (held.size && !open) break // only the user's answer settles a held escalation; another cycle cannot
       if (CYCLES != null && i >= CYCLES && !open) break // named count reached and nothing critical or major left
       if (w.lite && !open) break // lite: a validated head with nothing blocking needs no further cycle
       if (CYCLES != null && i >= CYCLES) out.extended = true // floor, not permission to merge dirty work
@@ -868,7 +875,8 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
     out.open = carry
     if (carry.some(blocking)) return stop(`critical/major findings still open after ${out.cyclesRun} cycle(s) (cap ${CAP})`)
     if (!same(out.validatedSha, out.sha)) return stop('the head was never validated')
-    // merging on the question's default would ship a head that breaks a brief clause: stop unmerged, as a block, until the user answers
+    // an accepted critical/major escalation is a defect the brief keeps in the code: merging on its default could ship a head that breaks a clause,
+    // so stop before the (re-)merge, as a block, until the user answers
     if (held.size) {
       const ids = [...held]
       out.status = 'blocked'
