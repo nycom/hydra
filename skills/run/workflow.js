@@ -250,7 +250,8 @@ const EVIDENCE = 'A critical or major of kind bug, regression or integration wit
 const LENSES = grill => `Lenses:
 1. Correctness: each finding names file:line plus the input or state that breaks it — bugs, edge cases, error handling, data loss, contract breaks, missing or weak tests.
    Test cheats are bugs: special-casing test inputs or expected values, always-true __eq__/comparison overloads, hidden state (call counters), test-environment detection.
-${grill ? '2. Grilling: stress-test each design decision in the diff; raise one as kind "question" only when you can name the concrete failure you fear. The author must answer it defensibly or change it.\n' : ''}${grill ? 3 : 2}. Over-engineering: reinvented stdlib/helpers, speculative abstractions, dead flexibility, options nobody asked for — say what to DELETE (kind "overengineering").`
+${grill ? '2. Grilling: stress-test each design decision in the diff; raise one as kind "question" only when you can name the concrete failure you fear. The author must answer it defensibly or change it.\n' : ''}${grill ? 3 : 2}. Over-engineering: reinvented stdlib/helpers, speculative abstractions, dead flexibility, options nobody asked for — say what to DELETE (kind "overengineering").
+   Grown wild: rebuilding what the repo, an installed dependency or an open standard provides (a home-made format or parser, a forked or vendored copy, a new dependency for a few lines, a second helper beside the existing one). Name what it duplicates (file:line, package or standard), else drop it.`
 const asGlob = f => f.endsWith('/') ? f + '**' : f
 const pathspec = (ps, magic = 'glob') => ps.map(p => `':(${magic})${asGlob(p)}'`).join(' ')
 // fixing: in a fix step a blocker whose fix lies outside files[] is answered "carried", never a block

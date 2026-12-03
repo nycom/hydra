@@ -192,3 +192,19 @@ console.log('retro checks ok')
   is(entry(rw.findings, 'v2-G'), { status: 'open' }, 'last red gate')
 }
 console.log('retro status checks ok')
+
+// Executive summary: optional, offered in the one end-of-run ask, built from the result, kept private like the retro.
+{
+  assert(/executive-summary offer \(§5\)/.test(final), '§4 end-of-run ask carries the summary offer')
+  assert(/Executive summary \(optional\), one per run/.test(finish) && /"No summary" first/.test(finish), '§5 offers the summary, no first')
+  for (const x of ['`merged`', '`finalSha`', '`checks`', '`verdict`', 'decisions taken', 'left out']) assert(finish.includes(x), `§5 summary covers ${x}`)
+  assert(/It is not the retro/.test(finish), '§5 tells the summary from the retro')
+  const s = flat(refs['retrospective.md'].slice(refs['retrospective.md'].indexOf('**Executive summary')))
+  for (const [re, what] of [[/only when the user said yes/, 'opt-in'], [/## <workstream id>/, 'one section per workstream'], [/\*\*Build:\*\*/, 'build result'],
+    [/\*\*Decisions:\*\*/, 'decisions'], [/\*\*Left out:\*\*/, 'left out'], [/only from the result JSON and the checks you ran/, 'evidence only'],
+    [/never inside any git repo/, 'real runs stay private'], [/same privacy grep/, 'privacy gate']]) assert(re.test(s), `summary reference: ${what}`)
+  const lens = read('workflow.js').match(/Grown wild:[^`]*/)?.[0] || ''
+  assert(/open standard/.test(lens) && /Name what it duplicates/.test(lens), 'reviewer lenses carry the grown-wild finding with its named duplicate')
+  assert(/Name the thing it duplicates/.test(read('../../agents/reviewer.md')), 'reviewer agent hunts rebuilt code')
+  console.log('summary checks ok')
+}

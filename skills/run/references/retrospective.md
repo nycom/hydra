@@ -1,6 +1,6 @@
-# Retrospective, its privacy and its follow-up
+# Retrospective, executive summary, their privacy and follow-up
 
-Read at Finish, before you spawn the retro agent.
+Read at Finish, before you spawn the retro agent or write the summary.
 
 - **Retrospective (mandatory), one retro per run:** at Finish, success or
   failure, spawn one `reviewer` agent on `opus`, told to return retro.md filled in and
@@ -37,3 +37,14 @@ Read at Finish, before you spawn the retro agent.
   until clean; approved eval gaps become seeds or scenarios in
   `<skill dir>/tests/fixture-scenarios.md` plus updates to the builder,
   `skills/run/tests/fixture/build.sh`.
+- **Executive summary (only when the user said yes):** one Markdown page,
+  `# <run goal>` then one `## <workstream id>` per workstream: what it does now
+  (two or three plain sentences, no code), **Build:** merged or not, `finalSha`,
+  its `checks` result at `finalSha` from your own run before Finish, the repo `verdict`;
+  **Decisions:** the answered questions that shaped it; **Left out:** dropped,
+  `open`, `handed` or unmerged items, else none. It ends with one line per repo:
+  branch, PR link or PR-ready state. Built only from the result JSON and the
+  checks you ran; nothing in it you did not see. Saved beside the retro
+  (`<retro name>-summary.md`), same rules: eval runs under `evals/retros/`, real
+  runs in the user's private notes location, never inside any git repo; the same
+  privacy grep before anything public. Give the user its path.

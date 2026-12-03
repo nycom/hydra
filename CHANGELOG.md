@@ -2,6 +2,11 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.14 (2026-12-04)
+
+- Reviewers (per-workstream and whole-branch) get a "grown wild" lens: code that rebuilds what the repo, an installed dependency or an open standard already provides (a home-made format or parser, a vendored or forked copy patched in place, a new dependency for a few lines, a second helper beside the existing one) is an `overengineering` finding, and must name the thing it duplicates.
+- Finish offers an optional executive summary in the one end-of-run ask (default: none). On yes the coordinator writes one page from the result JSON: per workstream what it does now, its final build result, the decisions taken and what was left out. It is saved and kept private like the retro.
+
 ## 0.4.12 (2026-11-26)
 
 - An author or fixer result with an all-zero sha, or a fixer's new commit whose `gateTail` is nothing but a placeholder word, is a dead attempt: the step is redone within the same three attempts and nothing of the discarded result is kept.

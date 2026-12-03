@@ -52,7 +52,7 @@ before you act; otherwise skip it.
 | after a result: a question about drift, churn, known gaps or a stuck finding; a verdict that is not `pass`; a critical or major `open`; `escalations`, `stoppedBy`, or a field you do not know | `<skill dir>/references/results.md` | before acting on it |
 | you need to know what the script does in a stage (cycles, validators, gates, green, promote, brief conflicts, integration fixes, merges) | `<skill dir>/references/mechanics.md` | before explaining it or acting on it |
 | you change workflow.js or run-cmd.mjs | `<skill dir>/references/mechanics.md`, "Changing workflow.js" | before the edit |
-| Finish: the retro, its privacy and its follow-up | `<skill dir>/references/retrospective.md` | before you spawn its agent, and before anything goes to the public hydra repo |
+| Finish: the retro, the executive summary, their privacy and follow-up | `<skill dir>/references/retrospective.md` | before you spawn its agent, and before anything goes to the public hydra repo |
 
 **Cycle count is a per-run parameter.** If the user names a number ("2 cycles of
 validation"), pass it as `cycles` — never ask for one. **Converged = no critical
@@ -351,7 +351,8 @@ says NOT merged; unpromoted side branches). Then:
   `wbReviewModel: "opus"`; the top reviewer runs only on the final pass, the one expected to close with no majors left.
 - Escalate to the user **only** the top-level `questions`, asked through AskUserQuestion (it already holds every workstream and repo question; plus anything else code, spec or
   plan can't resolve) — collected and asked **once**, at the end; the retro's
-  ranked list (§5) joins that same ask, after the questions.
+  ranked list (§5) joins that same ask, after the questions, and so does the
+  executive-summary offer (§5).
 
 ## 5. Finish
 
@@ -370,6 +371,15 @@ says NOT merged; unpromoted side branches). Then:
   not its own review format. Read `<skill dir>/references/retrospective.md` first:
   its brief (keep every Workflow return's result JSON for it), where the retro is
   saved, the follow-up.
+- **Executive summary (optional), one per run:** in the same end-of-run ask,
+  offer the user an executive summary of what got built (options: "No summary"
+  first, then "Summary"). On yes, you write it yourself from the result JSON
+  (it is a report, not code): per workstream, in plain words, what it does now and
+  its final build result (`merged`, `finalSha`, its `checks` at `finalSha`, the
+  repo `verdict`), the decisions taken, and what was left out (dropped, `open`,
+  `handed`, unmerged). It is not the retro: the retro says how the run went, the
+  summary says what shipped. Read `<skill dir>/references/retrospective.md` first:
+  it is saved and kept private exactly like the retro.
 - **Retro privacy:** real runs, and any run you are unsure about (treat it as
   real) → the user's private notes location, never inside any git repo.
   Everything bound for the public hydra repo (retros, changes, eval seeds, PR titles,
