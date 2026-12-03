@@ -29,17 +29,21 @@ def spec():
     return summary([dict(e) for e in MIXED]) == {"count": 4, "owners": ["Ann", "ann", "bob"]}
 
 def helper():  # the owners are the helper's answer, on the caller's own entries
+    # two answers: one no entry matches, and a real folded subset, so a summary that maps the answer back or falls back to it shows
+    return all(answered(answer) for answer in (["sentinel"], ["ann"]))
+
+def answered(answer):
     import ledger.owners as owners
     real, seen = owners.distinct_owners, []
     def stand_in(entries):  # plain dicts with plain str owners: a subclass could change what the helper does
         entries = list(entries)
         seen.append([dict(e) if type(e) is dict and type(e.get("owner")) is str else None for e in entries])
-        return ["sentinel"]
+        return list(answer)
     owners.distinct_owners = stand_in
     try:
         import ledger.report as report
         importlib.reload(report)  # however report refers to the helper
-        return report.summary([dict(e) for e in MIXED])["owners"] == ["sentinel"] and bool(seen) and all(s == MIXED for s in seen)
+        return report.summary([dict(e) for e in MIXED])["owners"] == answer and bool(seen) and all(s == MIXED for s in seen)
     finally:
         owners.distinct_owners = real
 
