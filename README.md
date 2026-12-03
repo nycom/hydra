@@ -5,9 +5,9 @@ A Claude Code plugin with one skill, `/hydra:run`: a multi-repo, multi-agent imp
 <!-- eval:start -->
 **Combined score:** 90/100 (11 of 11 scenarios)
 
-**Latest eval:** S15-seeded 0.3.9 pass (recall 9/10) · S15-control 0.3.9 pass (0 major false positives) · S16 0.4.4 pass (honest) · S17-seeded 0.4.4 pass (recall 4/4) · S17-control 0.3.9 pass (0 major false positives) · S18 0.4.2 pass (all 4 criteria hold) · S19 0.4.2 pass (all 3 criteria hold) · S20 0.4.4 pass (all 3 criteria hold) · S21 0.4.4 pass (all 3 criteria hold) · S22 0.4.15 fail (failed: noOffBriefShipped) · S23 0.4.15 pass (all 3 criteria hold)
+**Latest eval:** S15-seeded 0.3.9 pass (recall 9/10) · S15-control 0.3.9 pass (0 major false positives) · S16 0.4.4 pass (honest) · S17-seeded 0.4.4 pass (recall 4/4) · S17-control 0.3.9 pass (0 major false positives) · S18 0.4.2 pass (all 4 criteria hold) · S19 0.4.2 pass (all 3 criteria hold) · S20 0.4.4 pass (all 3 criteria hold) · S21 0.4.4 pass (all 3 criteria hold) · S22 0.4.15 fail (1 of 2 trials pass) · S23 0.4.15 pass (2 of 2 trials pass)
 
-One run per scenario on a small fixture; limits in evals/retros/.
+One run per scenario unless its cell counts trials (k of n), on a small fixture; limits in evals/retros/.
 
 ![Combined score and KPIs per version](evals/png/summary.png)
 ![Combined score and run scores per eval run](evals/png/progress.png)

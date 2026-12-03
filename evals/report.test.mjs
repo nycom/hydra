@@ -358,7 +358,8 @@ const versionsOf = runs => [...new Set(runs.map(r => r.hydraVersion))].sort(byVe
 const later = (a, b) => byVersion(a.hydraVersion, b.hydraVersion) || a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
 const newestHolds = runs => {
   const k = versionKpis(runs), vs = versionsOf(runs), top = vs.at(-1), at = runs.filter(r => r.hydraVersion === top), newer = vs.filter(v => byVersion(v, FROZEN) > 0)
-  const scored = SCENARIOS.map(s => runs.filter(r => r.scenario === s && r.verdict !== 'void').sort(later).at(-1)).filter(Boolean)
+  // the newest scored run's cell: a must-hold cell of trials passes only when every trial does, its cost is the mean of a trial
+  const scored = SCENARIOS.map(s => runs.filter(r => r.scenario === s && r.verdict !== 'void').sort(later).at(-1)).filter(Boolean).map(r => group(runs, r))
   const mean = (rs, f) => { const v = rs.map(f).filter(x => x != null); return v.length ? { value: Math.round(100 * v.reduce((a, x) => a + x, 0) / v.length) / 100, n: v.length } : null }
   const suffix = kind => scored.filter(r => r.scenario.endsWith(kind)), seeds = suffix('-seeded').flatMap(r => Object.values(r.defects)).filter(d => !d.discarded), hit = seeds.filter(d => d.caught).length
   const score = Math.round(scored.map(r => r.scenario.endsWith('-seeded') ? Math.round(1000 * r.recall) / 10 : r.verdict === 'pass' ? 100 : 0).reduce((a, x) => a + x, 0) / scored.length)
