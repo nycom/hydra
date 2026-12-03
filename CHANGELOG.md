@@ -8,7 +8,8 @@ What each version changed, newest first. A line describes the version it stands 
 - A later validated answer of another kind for that finding (on a resume, its `p:<id>`) lifts the hold and drops the stale escalation question.
 - A validator's own question, such as S23's false premise, still merges on its default, and so does an escalated minor.
 - The escalation question is written from the same fixer answer the ledger reads.
-- The default prompts are unchanged.
+- Fixers, fix validators and whole-branch rechecks are told that a mandated call kept in name only breaks its clause. That means a call fed re-encoded, wrapped or replaced inputs, or whose answer is decoded, mapped back or overridden. On 0.4.15 before this, a validator refuted S22's escalation with such a workaround (owners hex-encoded past the case-folding helper) and it shipped.
+- The default prompts grew once (prompt-size pin 78106 to 79194).
 
 ## 0.4.14 (2026-12-04)
 

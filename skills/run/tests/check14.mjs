@@ -71,6 +71,7 @@ await t('2a the workstream and whole-branch fixers escalate a brief conflict as 
     const p = prompts[L]
     assert(/can only be fixed by breaking another clause of the brief/.test(p) && /the brief contradicts the repo/.test(p), `${L}: names both shapes`)
     assert(/do not pick a side and leave the code/.test(p) && /answer it "escalated"/.test(p) && /default keeping the current behaviour and tests/.test(p), `${L}: escalated + question, default keeps behaviour`)
+    assert(/dropping a mandated call or keeping it in name only\)/.test(p) && /a fix that keeps it in name only breaks that clause/.test(p), `${L}: a name-only call is a broken clause`)
   } })
 
 // H2b. validators send a brief conflict or a reversal of a verified fix to questions, not the fix loop
@@ -231,7 +232,8 @@ await t('3a the delta validator and the recheck carry the brief and hold off-bri
   for (const L of ['a validate c1', 'one recheck r1']) {
     const p = prompts[L]
     assert(p.includes(BRIEF), `${L} carries the brief`)
-    assert(/removes a call the brief mandates, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it/.test(p), `${L} rule`)
+    assert(p.includes("A mandated call is kept only when it gets the caller's own inputs unchanged (not re-encoded, wrapped or replaced) and its answer is used as it returns (not decoded, mapped back or overridden)"), `${L}: a name-only call breaks the clause`)
+    assert(/removes a call the brief mandates or keeps it in name only, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it/.test(p), `${L} rule`)
   } })
 
 // H4. the reviewer never claims what the author's notes say
