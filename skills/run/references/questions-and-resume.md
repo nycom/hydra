@@ -86,7 +86,11 @@ workstream unmerged gets no whole-branch pass (`verdict: "incomplete"`,
 returns `blocked` with questions leaves `workstreams[].decision: {questions,
 answer}`; ask the user through AskUserQuestion and re-run with `decisions.<id>` (see the args table),
 `resumeFromRunId`, `resume` and `carryForward`: that same workstream resumes at implement on its
-branch, never a new fix-up workstream. An author blocked only on an optional
+branch, never a new fix-up workstream. A workstream fix escalated as a brief
+conflict and accepted by its validator blocks the same way: the workstream
+stops unmerged with `status: "blocked"` and a `decision` holding the
+escalation questions, since merging on their default would ship a head that
+breaks a brief clause. An author blocked only on an optional
 sub-part, with every other part done, the gate green, the head pushed and each
 question's default implemented, returns `blocked` with `ok: true`: the run
 continues to review and merge with the defaults and carries the questions;

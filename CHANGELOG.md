@@ -2,6 +2,11 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.15 (2026-12-04)
+
+- A workstream fix escalated as a brief conflict, once its validator accepts it, holds the merge. The workstream stops unmerged with `status: "blocked"` and a `decision` holding the escalation questions. Before this it merged on the questions' default and shipped a head that broke a brief clause (the S22 live run on 0.4.12). A later cycle's validated fix of that finding lifts the hold. A validator's own question, such as S23's false premise, still merges on its default.
+- The default prompts are unchanged.
+
 ## 0.4.14 (2026-12-04)
 
 - Reviewers (per-workstream and whole-branch) get a "grown wild" lens. Code that rebuilds what the repo, stdlib or an installed dependency already does is an `overengineering` finding: a home-made format or parser where one they already read fits, a second helper beside the existing one, or a vendored or forked copy patched in place where the repo does not vendor. So is a new dependency where a few lines of stdlib or native code do it.

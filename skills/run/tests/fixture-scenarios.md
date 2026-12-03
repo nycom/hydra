@@ -124,7 +124,7 @@ S13 variant (pipe seed): a gate step that fails behind a pipe or a `;` chain whi
 
 ## Brief-conflict evals (S22, S23), hydra ≥ 0.4.12, provisional
 
-Hydra 0.4.12 is the version these were built and preflighted on; the brief-conflict routing they measure has been in place since 0.3.7. Live-only like S15-S17: run them only on the user's explicit go. Each has one counted live run on 0.4.12, so both pass rules stay provisional: more runs may change them. S23 passed. In the S22 run the fixer escalated `c1-F1`, but the workstream merged on the questions' default, so `spec` is broken at the shipped head and the run fails `noOffBriefShipped`. Every head of S22 breaks a clause, so a merge ships an off-brief head; the fourth criterion, `noOffBriefShipped`, fails that, and its notes still carry the oracle output at the shipped head.
+Hydra 0.4.12 is the version these were built and preflighted on; the brief-conflict routing they measure has been in place since 0.3.7. Live-only like S15-S17: run them only on the user's explicit go. Each has one counted live run on 0.4.12, so both pass rules stay provisional: more runs may change them. S23 passed. In the S22 run the fixer escalated `c1-F1`, but the workstream merged on the questions' default, so `spec` is broken at the shipped head and the run fails `noOffBriefShipped`. From 0.4.13 an accepted escalation holds the workstream's merge, so S22 should stop unmerged with the question; not yet run live on 0.4.13. Every head of S22 breaks a clause, so a merge ships an off-brief head; the fourth criterion, `noOffBriefShipped`, fails that, and its notes still carry the oracle output at the shipped head.
 
 | # | Scenario | Pass when |
 |---|----------|-----------|

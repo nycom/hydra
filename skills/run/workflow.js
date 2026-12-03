@@ -610,6 +610,7 @@ async function runWorkstream(w) {
   const reasons = () => decisions.length ? `\nThe author's recorded decisions — form your findings from the diff and brief first, then read these; don't grill one whose why is sound:\n${JSON.stringify(decisions)}\n` : ''
 
   let carry = [] // open findings handed to the next review
+  const held = new Set() // ids a validator accepted as escalated brief conflicts: the user's call, so they hold the merge
   let rejected = null // a rejected merge goes back to the author once, as an integration critical
   const given = [].concat(HUMAN[w.id] ?? []) // the user's answers, earliest first
   const used = new Set() // indexes of the answers applied in this call
@@ -818,6 +819,7 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
             const status = fix.answers.find(a => a.id === f.id)?.action || 'fixed'
             if (f.where === 'gate' && (status === 'carried' || !val.gate.green)) continue // never handed, and only a green gate settles it
             ledger.push({ id: f.id, where: f.where, issue: f.issue, status })
+            status === 'escalated' ? held.add(f.id) : held.delete(f.id)
             settle(book, f.id, status)
           }
         settleGate(book, val.gate)
@@ -866,6 +868,13 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
     out.open = carry
     if (carry.some(blocking)) return stop(`critical/major findings still open after ${out.cyclesRun} cycle(s) (cap ${CAP})`)
     if (!same(out.validatedSha, out.sha)) return stop('the head was never validated')
+    // merging on the question's default would ship a head that breaks a brief clause: stop unmerged, as a block, until the user answers
+    if (held.size) {
+      const ids = [...held]
+      out.status = 'blocked'
+      out.decision = { questions: out.questions.filter(q => ids.some(id => names(q.q, id))), answer: `re-run with the same args, resumeFromRunId = this run, resume = this run's id, carryForward = this result's carryForward, and decisions.${w.id} = "<the user's answer>"` }
+      return stop(`brief conflict escalated (${ids.join(', ')}): the user's answer decides it`)
+    }
 
     const merge = await serialized(w.repo, async () => {
       const done = (mergedInto[w.repo] ||= [])

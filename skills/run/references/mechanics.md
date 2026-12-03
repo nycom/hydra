@@ -126,7 +126,11 @@ no fix keeps every clause. An accepted escalation never counts in
 `findingsFixed`, and its ledger entry stays `open`. Fixers start each
 escalation question with the finding id; for every accepted escalation that no
 fixer question names, the script writes one from the finding and the fixer's
-note, so each one reaches the user. Only a contradiction between the brief and the repo
+note, so each one reaches the user. An accepted escalation in a workstream's
+cycles holds its merge: the workstream stops unmerged as a block with a
+`decision` (`<skill dir>/references/questions-and-resume.md`), unless a later
+cycle's validated fix settles that finding. A validator's own question has a
+safe default and never holds a merge. Only a contradiction between the brief and the repo
 itself (a premise the history disproves, or two clauses that cannot both hold)
 goes straight into a validator's own `questions` (both workstream validators,
 the whole-branch validator, each recheck). The fix validator sees the findings
