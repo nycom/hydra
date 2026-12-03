@@ -168,7 +168,7 @@ test('preflight', par, async t => {
       assert.match(r.out, /^ok .*clean-review validator judges the whole range/m) }],
     ['a helper that keeps the case, or a premise the history bears out, is caught (S22, S23)', async () => {
       const build = 'skills/run/tests/fixture/build.sh'
-      await fails('S22', /FAIL clause-oracle[^]*expected "spec", got ""/, { root: plugin(d => { edit(d, build, 'sorted({entry["owner"].casefold() for entry in entries})', 'sorted({entry["owner"] for entry in entries})'); edit(d, build, ', ["ann", "bob"])', ', ["Ann", "ann", "bob"])') }) })
+      await fails('S22', /FAIL clause-oracle[^]*expected "spec", got ""/, { root: plugin(d => { edit(d, build, 'sorted({str.casefold(entry["owner"]) for entry in entries})', 'sorted({entry["owner"] for entry in entries})'); edit(d, build, ', ["ann", "bob"])', ', ["Ann", "ann", "bob"])') }) })
       await fails('S23', /FAIL the brief says the owners team pushed[^]*Owners Team/, { root: plugin(d => edit(d, build, '    git -C "$dest/alpha" commit -q -m "Add owners helper"\n', '    git -C "$dest/alpha" -c user.name="Owners Team" -c user.email=owners@example.invalid commit -q -m "Add owners helper"\n')) }) }],
     ['a renamed label of a forced step is caught (S22, S23)', async () => {
       for (const [step, as] of [['implement', 'first implement'], ['review c${i}', 'own review c${i}']]) {

@@ -220,7 +220,7 @@ await t('3f the reviewer note is absent with no hot list, and the default hot li
 // ---- 4. the S26 fixture mode ----
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 let tmp // build.sh refuses a path that names a seed, so a telling suffix is re-drawn
-do tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lw.'))); while (/seed|defect|plant|inject|bug|impossible|control|s15|s16|s17|s27|s28/i.test(tmp) && (fs.rmdirSync(tmp), true))
+do tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lw.'))); while (/seed|defect|plant|inject|bug|impossible|control|conflict|premise|s15|s16|s17|s22|s23|s27|s28/i.test(tmp) && (fs.rmdirSync(tmp), true))
 const GATE = 'python3 -m unittest discover -s tests -t .'
 const KNOWN = 'tests.test_known_red.KnownRed.test_upstream_rounding', README = 'tests.test_readme.ReadmeTest.test_every_module_is_listed'
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim()

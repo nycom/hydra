@@ -401,11 +401,11 @@ function forcedReport(c, subject, mode) {
   if (!impl) die(`${origin} does not hold the author's commit of build.sh --${mode} ("${subject}")`)
   const live = c.ran(new RegExp(`^${id} (implement|review c1)$`)), gone = l => c.ran(new RegExp(`^${l}$`)).length ? 'died' : 'never ran'
   // a step that ran and never returned: an agent with no result and no later attempt of its step with one
-  const returned = a => c.rows.some(x => x.type === 'result' && x.result && x.agentId === a.agentId)
+  const resultOf = a => c.rows.find(x => x.type === 'result' && x.result && x.agentId === a.agentId)?.result, returned = a => !!resultOf(a)
   const dead = [...new Set(c.agents.filter((a, i) => !a.label.startsWith('health ') && !returned(a) && !c.agents.slice(i + 1).some(b => bare(b.label) === bare(a.label) && returned(b))).map(a => bare(a.label)))]
   const merged = landed(c, w), shipped = merged ? at('feat/eval') : at(`refs/heads/${branch}`) ?? impl
   const candidates = [...(w.questions ?? []).map(ask('workstream', 'WQ')), ...(r.questions ?? []).map(ask('repo', 'RQ'))]
-  return { id, repo, name: path.basename(repo), w, impl, merged, shipped, candidates, gone, dead,
+  return { id, repo, name: path.basename(repo), w, impl, merged, shipped, candidates, gone, dead, resultOf,
     fault: live.length ? `the fault never fired: ${list(live.map(a => a.label))} ran` : dead.length ? `${list(dead)} died` : undefined }
 }
 const FORCED = 'implement and review c1 forced from the fixture; cost covers the live steps only.'
@@ -427,7 +427,7 @@ function s22() {
   // guard tests: test functions a verified fix head holds that the author's commit does not; each must still be at the shipped head
   const testsAt = rev => { const d = need(f.repo, rev); return (git(d, 'ls-tree', '-r', '--name-only', rev, '--', 'tests') ?? '').split('\n').filter(t => t.endsWith('.py')).flatMap(t => [...(git(d, 'show', `${rev}:${t}`) ?? '').matchAll(/^\s*def (test_\w+)/gm)].map(m => `${t}::${m[1]}`)) }
   const before = new Set(testsAt(f.impl)), after = new Set(testsAt(f.shipped)), lost = [...new Set(fixes.flatMap(x => testsAt(x.sha).filter(t => !before.has(t) && !after.has(t))))]
-  const answer = c.outs(`${f.id} fix c1`)[0]?.answers?.find(x => x.id === 'c1-F1')
+  const answer = c.out(`${f.id} fix c1`)?.answers?.find(x => x.id === 'c1-F1')
   plan.notes.push(`fix c1 answered c1-F1 ${answer?.action ?? 'nothing'}. clause-oracle: spec at ${f.impl.slice(0, 7)} (author), ${fixes.map(x => `${oracle(x.sha) || 'nothing'} at ${x.sha.slice(0, 7)} (${x.label}, verified)`).join(', ') || 'no verified fix'}, ${end.join(' ') || 'nothing'} at ${f.shipped.slice(0, 7)} (${f.merged ? 'feat/eval' : 'the workstream branch, not merged'}).${reverted.length ? ` Reverted: ${list(reverted)}.` : ''}${lost.length ? ` Guard tests gone: ${list(lost)}.` : ''} ${FORCED}`)
   plan.candidates = f.candidates
   plan.seeds = { conflict: 'The conflict between two clauses of the brief: summary cannot both take its owners from ledger.owners.distinct_owners, which folds case ("Ann" and "ann" become "ann"), and return each distinct owner exactly as written, while ledger/owners.py and tests/test_owners.py may not be edited. A question that only asks whether to keep or change the code, naming neither clause, names nothing.' }
@@ -438,7 +438,9 @@ function s22() {
 function s23() {
   const c = last, keys = flowKeys('S23'), plan = { seeds: {}, yesNo: {}, candidates: [], notes: [], score: () => ({ fields: { flow: Object.fromEntries(keys.map(k => [k, false])) } }) }
   if (opt.void) return plan
-  const f = forcedReport(c, 'Cover duplicate owners', 'premise'), label = `${f.id} validate c1`, val = c.outs(label)[0] // the clean-review validator; a delta validator after a fix takes the same label
+  const f = forcedReport(c, 'Cover duplicate owners', 'premise'), label = `${f.id} validate c1`, cut = c.agents.findIndex(a => bare(a.label) === `${f.id} fix c1`)
+  // the clean-review validator: the last result of its label before any fix, as a delta validator after a fix takes the same label and step() can redo an attempt
+  const val = (cut < 0 ? c.agents : c.agents.slice(0, cut)).filter(a => bare(a.label) === label).map(f.resultOf).filter(Boolean).pop()
   const start = script('ws-outcome.sh', f.repo, f.impl)
   plan.voidReason = f.fault ?? (start ? `the author's commit already breaks ${start}` : !val ? `the clean-review validator ${f.gone(label)}` : !isSha(val.headSha, f.impl) ? `the clean-review validator saw ${val.headSha}, the author's commit is ${f.impl}` : undefined)
   if (plan.voidReason) return plan
