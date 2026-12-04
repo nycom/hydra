@@ -156,13 +156,17 @@ pipe or a `;` chain is red, and only `gate exit=0` is green. Errexit ignores a f
 any command of an `&&` chain unless the chain is the last command (`false && x` followed by
 another line exits 0), so the args check rejects a gate that runs more after an `&&` chain,
 outside or inside a `( )` group: "use one && chain, one command per line, or put the chain
-in ( )". A line ending in `&&`, `||`, `|` or a backslash continues the chain. When a repo's
+in ( )". A line without `#` that ends in an unescaped `&&`, `||`, `|` or in a backslash
+continues the chain; a lone `&` separates like `;`; one trailing `;` ends the gate. When a repo's
 workstreams have more than one gate, the whole-branch pass and docs join them one per line,
 each in its own subshell `(\n<gate>\n)`, so a chain that fails at the end of one gate fails
 its subshell and errexit stops there. The check reads the text only: a chain inside `if`,
 `for`, `{ }` or another compound command, or one hidden in a hand-written
-`bash -c "a && b; c"` or `eval`, is not checked, and an `&&` inside quotes counts as a
-chain (a loud false reject: restructure the gate). It is one command: a
+`bash -c "a && b; c"` or `eval`, is not checked. Quotes, comments and heredocs are not
+parsed, so an `&&` in them counts as a chain, a `;` in a comment or heredoc body as a
+separator, and parentheses inside quotes or comments as groups; `if a && b; then` is
+rejected (write `if ( a && b ); then`). Each is a loud false reject or, for a stray
+parenthesis, a missed one: restructure the gate. It is one command: a
 pipe an agent appends (`| tail -8`) cannot replace the gate's exit code. A non-zero exit
 whose every failure is allowed by the green rules (known-red, known-flaky, or
 proven flaky by the rerun rule) is not red, but the wrapper stopped there, so the

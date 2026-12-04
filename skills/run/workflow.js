@@ -136,7 +136,8 @@ for (const d of DOCS) if (!d.repo || !d.featureBranch) throw new Error('docsRepo
 const EARLY_EXIT = /(?<!\|)\|(?!\|)\s*(head\b|grep\s+(-\w*q|--quiet))/
 // errexit ignores a failed && chain that is not the last command: inside each ( ) group and outside them, nothing may follow one
 const CHAIN_THEN_MORE = g => {
-  const more = x => /&&[^]*[;\n]/.test(x.replace(/\\\n|(&&|\|\|?)[ \t]*\r?\n/g, '$1 ').trimEnd()) // a line ending in &&, || or | continues, as does a backslash-newline
+  // a line without # that ends in an unescaped &&, || or |, or in a backslash, continues; one trailing ; ends the gate; & alone (not >& or &>) separates
+  const more = x => /&&[^]*([;\n]|(?<![&<>])&(?![&>]))/.test(x.replace(/^([^#\n]*?)(\\|(?<!\\)(?:&&|\|\|?)[ \t]*)\r?\n/gm, (_, pre, op) => `${pre}${op === '\\' ? '' : op} `).trimEnd().replace(/;$/, ''))
   let x = g
   for (let y; (y = x.replace(/\(([^()]*)\)/g, '_')) !== x; x = y) if ([...x.matchAll(/\(([^()]*)\)/g)].some(m => more(m[1]))) return true
   return more(x)

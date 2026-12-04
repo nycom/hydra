@@ -84,12 +84,13 @@ await t('1b with | tail -1 appended to the bash -c command it still prints the g
 
 // a failed && chain is red only as a gate's last command: more after one is rejected, and several gates join each in a subshell
 await t('1c a gate that runs more after an && chain is rejected at the args check, with the fix in the message', async () => {
-  for (const gate of ['false && true\ntrue', 'false && true; true', '(cd /tmp && false) && true; true', '(false && true; true)'])
+  for (const gate of ['false && true\ntrue', 'false && true; true', '(cd /tmp && false) && true; true', '(false && true; true)', 'false && true & true',
+    'false && true # see a|b |\ntrue', 'false && true # and &&\ntrue', 'false && true # note \\\ntrue', 'false && echo \\|\ntrue'])
     for (const k of ['gate', 'quickGate'])
       await assert.rejects(go({ cycles: 1, workstreams: [ws('a', { [k]: gate })] }), /runs more after an && chain.*one && chain, one command per line, or put the chain in \( \)/, `${k} ${JSON.stringify(gate)}`)
   await assert.rejects(go({ cycles: 1, workstreams: [ws('a')], docsRepos: [{ repo: '/r/two', featureBranch: 'f', gate: 'false && true; true' }] }), /docsRepos \/r\/two: the gate runs more after an && chain/) })
 await t('1d (control) a chain that ends the gate, continues on the next line, or sits in its own ( ) is accepted', async () => {
-  for (const gate of ['npm test && npm run lint', 'npm test &&\n  npm run lint', '(npm test && npm run lint); npm run e2e', 'npm test\nnpm run lint && npm run e2e\n'])
+  for (const gate of ['npm test && npm run lint', 'npm test &&\n  npm run lint', '(npm test && npm run lint); npm run e2e', 'npm test\nnpm run lint && npm run e2e\n', 'npm ci && npm test;', 'npm test 2>&1 && npm run lint &>/dev/null', 'npm ci && \\\n  npm test'])
     await go({ cycles: 1, workstreams: [ws('a', { gate })] }) })
 const JOINED = [ // the gates of two workstreams in one repo, the joined gate's exit code
   [['false && true', 'true'], 1], [['true', 'false && true'], 1], [['true && true', 'echo ok'], 0], [['cat <<EOF\nx\nEOF', 'true # c'], 0], [['exit 3', 'true'], 3]]
