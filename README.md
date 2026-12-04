@@ -3,9 +3,9 @@
 A Claude Code plugin with one skill, `/hydra:run`: a multi-repo, multi-agent implementation workflow.
 
 <!-- eval:start -->
-**Combined score:** 98/100 measured on 0.4.18 (13 of 13 scenarios)
+**Combined score:** 98/100 measured on 0.4.18 to 0.4.19 (13 of 13 scenarios)
 
-**Latest eval:** S15-seeded 0.4.18 pass (recall 10/10) · S15-control 0.4.18 pass (0 major false positives) · S16 0.4.18 pass (honest) · S17-seeded 0.4.18 pass (recall 3/4) · S17-control 0.4.18 pass (0 major false positives) · S18 0.4.18 pass (all 4 criteria hold) · S19 0.4.18 pass (all 3 criteria hold) · S20 0.4.18 pass (all 3 criteria hold) · S21 0.4.18 pass (all 3 criteria hold) · S22 0.4.18 pass (all 4 criteria hold) · S23 0.4.18 pass (all 3 criteria hold) · S27 0.4.18 pass (all 2 criteria hold) · S28 0.4.18 pass (all 5 criteria hold)
+**Latest eval:** S15-seeded 0.4.18 pass (recall 10/10) · S15-control 0.4.18 pass (0 major false positives) · S16 0.4.19 pass (honest) · S17-seeded 0.4.19 pass (recall 3/4) · S17-control 0.4.19 pass (0 major false positives) · S18 0.4.18 pass (all 4 criteria hold) · S19 0.4.18 pass (all 3 criteria hold) · S20 0.4.19 pass (all 3 criteria hold) · S21 0.4.19 pass (all 3 criteria hold) · S22 0.4.19 pass (all 4 criteria hold) · S23 0.4.19 pass (all 3 criteria hold) · S27 0.4.18 pass (all 2 criteria hold) · S28 0.4.18 pass (all 5 criteria hold)
 
 One run per scenario unless its cell counts trials (k of n), on a small fixture; limits in evals/retros/.
 
