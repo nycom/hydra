@@ -553,6 +553,11 @@ fs.rmSync(mixed, { recursive: true })
 const shipped = loadRuns(path.join(ROOT, 'evals/runs-shipped'))
 assert.ok(shipped.length && shipped.every(e => /shipped hydra:<role> agents/.test(e.run.notes)), 'evals/runs-shipped: a run without the label in notes')
 
+// ---- runs-variants: non-standard args, the same schema, read by nothing else and labelled so ----
+const variants = loadRuns(path.join(ROOT, 'evals/runs-variants'))
+assert.ok(variants.length && variants.every(e => /Non-standard variant, not a counted/.test(e.run.notes)), 'evals/runs-variants: a run without the label in notes')
+assert.ok(entries.every(e => !/Non-standard variant, not a counted/.test(e.run.notes ?? '')), 'evals/runs holds a non-standard variant: it would count in its scenario cell')
+
 // ---- replays: the review step alone, in the same schema, read by nothing else and labelled so ----
 const replays = fs.existsSync(path.join(ROOT, 'evals/replays')) ? loadRuns(path.join(ROOT, 'evals/replays')) : []
 assert.ok(replays.every(e => e.run.trial && /^Replay of the review step only\b/.test(e.run.notes)), 'evals/replays: a replay without its trial or its label in notes')
