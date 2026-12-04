@@ -19,20 +19,20 @@ const REGEN = 'cd skills/run/tests && node check38.mjs ../workflow.js --update'
 
 function mock(args, sc) {
   const calls = [], head = {}, seen = {}
-  let n = 0
   const repoOf = L => { const w = args.workstreams.find(w => L.startsWith(`${w.id} `)); return w ? w.repo : `/r/${L.split(' ')[0]}` }
   const agent = async (p, o) => {
     const L = o.label.replace(/ attempt \d$/, ''), id = L.split(' ')[0], repo = repoOf(L)
     calls.push({ p, o })
-    const own = sc[L]?.(p, seen[L] = (seen[L] || 0) + 1)
+    seen[L] = (seen[L] || 0) + 1
+    const own = sc[L]?.(p, seen[L])
     if (own === null) return null
     if (L.startsWith('health ')) return { ok: true, notes: 'git version 2', ...own }
     if (L.endsWith(' state')) return { featureSha: SHA(4000), workstreams: [], ...own }
     if (L.endsWith('implement')) return (head[id] = SHA(id.charCodeAt(0)), { ...push, sha: head[id], ...own })
-    if (/fix c(\d)/.test(L)) { const r = { ...push, sha: SHA(200 + ++n), answers: [], ...own }; head[id] = r.sha; return r }
+    if (/fix c(\d)/.test(L)) { const r = { ...push, sha: SHA(200 + id.charCodeAt(0) * 10 + seen[L]), answers: [], ...own }; head[id] = r.sha; return r }
     if (/review c\d/.test(L)) return { headSha: head[id], findings: [], ...own }
     if (/validate c\d/.test(L)) return { headSha: head[id], gate: green, evidence: 'e', verified: [], open: [], questions: [], ...own }
-    if (L.endsWith('merge')) { const pre = head[repo] || SHA(40); head[repo] = SHA(500 + ++n); return { ...push, sha: head[repo], preMergeSha: pre, baseAtMerge: SHA(40), ...own } }
+    if (L.endsWith('merge')) { const pre = head[repo] || SHA(40); head[repo] = SHA(5000 + id.charCodeAt(0) * 10 + seen[L]); return { ...push, sha: head[repo], preMergeSha: pre, baseAtMerge: SHA(40), ...own } }
     if (/ shared check m\d+$/.test(L)) return { verdict: 'pass', sections: 's', sha: head[repo], tests: 't', gate: green, findings: [], ...own }
     if (L.endsWith(' review')) return { headSha: head[repo] || SHA(4000), findings: [], seams: 'none', ...own }
     if (L.endsWith(' docs fix')) return { baseSha: SHA(900), sha: SHA(950), files: ['README.md'], prBody: false, ok: true, tests: 't', notes: [], ...own }
@@ -65,11 +65,18 @@ const SCENARIOS = {
       'two docs': () => ({ sha: SHA(901), files: ['README.md'] }),
       'two docs validate': (p, k) => k === 1 ? { verdict: 'fail', sha: SHA(901), findings: [F('D-F1', 'major', 'README.md:2')] } : { sha: SHA(901) },
       'two docs revalidate': () => ({ sha: SHA(950) }) },
-    check: (ls, calls) => assert(calls.some(c => c.o.label === 'a merge' && c.o.effort === 'medium') && ['a fix c1', 'one fix r1', 'one docs', 'two docs', 'contracts', 'a shared check m1', 'two docs fix', 'two docs revalidate', 'health b implement', 'a implement attempt 2', 'b implement attempt 3'].every(l => ls.includes(l)), 'fix rounds, docs, shared check, docs fix, retries') },
-  'resume-carryForward': { args: { cycles: 1, workstreams: [ws('a')], resume: 'run-1', carryForward: CF }, sc: { 'one recheck r1': () => ({ verified: ['a:p:c1-F1'] }) },
-    check: (ls, calls) => assert(ls.includes('one state') && calls.some(c => c.p.includes('p:c1-F1')), 'resume with a carried finding') },
-  'stepTool-localOnly-decisionLog': { args: { cycles: 1, workstreams: [ws('a')], stepTool: 'x__step', localOnly: true, decisionLog: '/t/decisions.md' }, sc: {},
-    check: (ls, calls) => assert(ls.includes('drift') && calls.every(c => c.o.label.startsWith('health') || c.p.includes('x__step')) && calls.some(c => c.p.includes('hydra-local') && c.p.includes('/t/decisions.md')), 'stepTool, localOnly and decisionLog') },
+    check: (ls, calls) => {
+      for (const l of ['a fix c1', 'one fix r1', 'one docs', 'two docs', 'contracts', 'a shared check m1', 'two docs fix', 'two docs revalidate', 'health b implement', 'a implement attempt 2', 'b implement attempt 3']) assert(ls.includes(l), 'two-repos-fix-docs never reached ' + l)
+      assert(calls.some(c => c.o.label === 'a merge' && c.o.effort === 'medium'), 'two-repos-fix-docs: a merge with shared edits did not run at effort medium') } },
+  'resume-carryForward': { args: { cycles: 1, workstreams: [ws('a')], resume: 'run-1', carryForward: CF }, sc: { 'one recheck r1': () => ({ verified: ['a:p:c1-F1'] }),
+      'a implement': (p, k) => k === 1 ? { sha: 'abc123' } : {}, // the malformed-sha repair tail
+      'a validate c1': (p, k) => k === 1 ? { gate: { ...green, command: '' } } : {} }, // the gate-not-run tail
+    check: (ls, calls) => {
+      assert(ls.includes('one state') && calls.some(c => c.p.includes('p:c1-F1')), 'resume with a carried finding')
+      assert(calls.some(c => c.o.label === 'a implement attempt 2' && c.p.includes('is not a full 40-hex SHA')), 'resume: no malformed-sha repair tail')
+      assert(calls.some(c => c.o.label === 'a validate c1 attempt 2' && c.p.includes('returned without running the gate')), 'resume: no gate-not-run tail') } },
+  'stepTool-localOnly-decisionLog': { args: { cycles: 1, workstreams: [ws('a')], stepTool: 'x__step', localOnly: true, decisionLog: '/t/decisions.md' }, sc: { 'a implement': (p, k) => k === 1 ? { sha: '0'.repeat(40) } : {} }, // a fabricated result, retried
+    check: (ls, calls) => assert(ls.includes('a implement attempt 2') && calls.some(c => c.o.label === 'a implement attempt 2' && c.p.includes('so its whole result is discarded')) && ls.includes('drift') && calls.every(c => c.o.label.startsWith('health') || c.p.includes('x__step')) && calls.some(c => c.p.includes('hydra-local') && c.p.includes('/t/decisions.md')), 'stepTool, localOnly and decisionLog') },
 }
 
 const hashes = async (name) => {
