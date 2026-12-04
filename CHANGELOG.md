@@ -2,6 +2,15 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.20 (2026-12-04)
+
+- The docs validator may return `questions` whenever a question is already open for the repo or one of its workstreams, and is shown those questions ("Already asked of the user, never re-ask"), the revalidate also the first validation's. Before, the questions rule, the already-asked list and the questions schema reached it only with shared edits or open doc minors, so with a question open but neither list it could only file an asked defect again as a finding. With no open question, the docs prompts and schema are as before.
+- `stale_sweep.py` knows more test runners: jest and its workers, mocha, `node --test`, `go test` and the test binary it builds, `cargo test` and `cargo nextest` and Cargo's test binary, and Gradle's test executors, never the Gradle daemon. Before, an orphaned runner of any of these was never swept. The kill rule and the report are unchanged.
+- `run-cmd.mjs` registers its SIGINT, SIGTERM and SIGHUP handlers before it spawns the command. Before, a signal that landed right after the spawn found no handler: the wrapper died without killing the command's process group or reporting a timeout.
+- `SKILL.md` spawns `designer` for UI work without a design spec only if the agent list has it; if not, the briefs say no design spec exists. Before, it named `designer` whether or not the session had that agent type.
+- The README and `references/args-and-sizing.md` say what a run does when its session is backgrounded or exited, or hits a usage limit, which kinds of session pause at a limit, and how to resume. Before, neither said.
+- The default prompts are unchanged.
+
 ## 0.4.19 (2026-12-04)
 
 - Every step that pushes is told to return its result in a message of its own, after every command's output is back, with the sha `ls-remote` printed. On 0.4.18 an implement agent sent its result beside the push command, before the new sha existed, and returned an all-zero sha; the script discarded it as fabricated and redid the whole step.
