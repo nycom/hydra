@@ -1,4 +1,4 @@
-// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings.
+// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings; D20 the merge subject takes commitPrefix.
 // Every scenario fails against the 0.4.20 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
@@ -93,6 +93,17 @@ await t('D15.2 a resume with that carryForward hands the open finding to the res
 await t('D15.3 (control) a matching headSha merges and keeps no stop text', async () => {
   const { a } = await go(ONE, { 'a review c1': () => ({ findings: [] }) })
   assert(a.merged && !a.escalations.some(e => MIS.test(e)), JSON.stringify(a.escalations)) })
+
+// ---- D20 the merge commit subject takes repos[].commitPrefix ----
+await t('D20.1 a repo commitPrefix starts the workstream merge commit subject', async () => {
+  const { prompts } = await go({ ...ONE, repos: [{ repo: '/r/one', commitPrefix: 'chore: ' }] })
+  assert(prompts['a merge'].includes('-m "chore: Merge f--a into f"'), prompts['a merge']) })
+await t('D20.2 (control) without commitPrefix the merge subject is unchanged', async () => {
+  const { prompts } = await go(ONE)
+  assert(prompts['a merge'].includes('-m "Merge f--a into f"'), prompts['a merge']) })
+await t('D20.3 args-and-sizing.md says the prefix also starts the merge commit subject', () => {
+  assert(!refs['args-and-sizing.md'].includes('the merge commit subject is unchanged'), 'old text')
+  assert(/commitPrefix[^\n]*merge commit subject/.test(refs['args-and-sizing.md'])) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('0.4.21 checks ok')
