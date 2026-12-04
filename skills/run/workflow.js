@@ -1214,7 +1214,10 @@ const dropOut = w => ({ ...notRun(w, `dropped by the user: NOT done; delete ${O}
 const started = {}
 const launch = w => started[w.id] ||= (DROPPED.has(w.id) && !(RESUMED[w.id]?.merged && /^[0-9a-f]{40}$/.test(RESUMED[w.id].head)) ? Promise.resolve(dropOut(w)) : w.after
   ? Promise.all(w.after.map(id => launch(byId[id]))).then(pre => { const missing = w.after.filter((_, i) => !pre[i].merged); return missing.length ? notRun(w, `ordered after ${missing.join(', ')}, which did not merge into ${w.featureBranch}; NOT started`) : runWorkstream(w) })
-  : runWorkstream(w)).catch(e => { reopen(w, `${w.id} crashed`); const o = wsOut[w.id]; return o ? { ...o, merged: !!(o.merged || mergeShas[w.id]), status: 'crashed', escalations: [...o.escalations, `crashed: ${e}`] } : notRun(w, `crashed: ${e}`) })
+  : runWorkstream(w)).catch(e => { reopen(w, `${w.id} crashed`); const o = wsOut[w.id]; if (!o) return notRun(w, `crashed: ${e}`)
+  Object.assign(o, { merged: !!(o.merged || mergeShas[w.id]), status: 'crashed', escalations: [...o.escalations, `crashed: ${e}`] }) // one object: wsOut and the result stay the same list
+  if (o.merged && w.humanCheck && humanOpen[w.repo]?.[w.id] == null) openCheck(w, `${w.id} crashed before its human check`)
+  return o })
 const wsPromises = STAGE === 'wholeBranch'
   ? W.map(w => Promise.resolve(DROPPED.has(w.id) ? dropOut(w) : { id: w.id, merged: true, open: [] })) // already merged by an earlier run
   : W.map(w => launch(w))

@@ -139,6 +139,25 @@ await t('D45e (guard) a handed finding the fixer escalates while settling a soft
 await t('D45f (guard) a workstream named p keeps another workstream\'s own p:c1-F1 question (p: is the resume prefix there)', async () => {
   const { r } = await go({ cycles: 1, workstreams: [ws('p'), ws('x')] }, { 'p implement': () => ({ questions: [Q('c1-F1: p asks')] }), 'x implement': () => ({ questions: [Q('p:c1-F1: x asks about a handed one')] }) })
   assert.deepEqual(W(r, 'x').questions.map(q => q.q), ['p:c1-F1: x asks about a handed one'], JSON.stringify(W(r, 'x').questions)) })
+await t('D34h a crashed merged workstream: a later drop of its question is seen by addQs (one object), so a docs question a:c1-F1 is kept', async () => {
+  const { r } = await go({ cycles: 1, workstreams: [ws('a', { files: ['a/'] })] }, {
+    'a implement': () => ({ sharedEdits: 'x' }),
+    'a review c1': () => ({ findings: [F('c1-F1', 'critical', 'b/old.test.js:3')] }),
+    'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'carried', note: 'outside a/' }], sharedEdits: 'x' }),
+    'a validate c1': () => ({ verified: ['c1-F1'], questions: [Q('c1-F1: may the base test change?')] }),
+    'one validate': () => ({ verdict: 'fail', findings: [F('V-F1')] }),
+    'one fix r1': () => ({ answers: [{ id: 'V-F1', action: 'fixed', note: 'f' }, { id: 'a:c1-F1', action: 'fixed', note: 'f' }] }),
+    'one recheck r1': () => ({ verified: ['V-F1', 'a:c1-F1'] }),
+    'one docs': () => ({ sha: SHA(80), files: ['README.md'] }),
+    'one docs validate': () => ({ sha: SHA(80), questions: [Q('a:c1-F1: the README still says the old test stays; keep?')] }),
+  })
+  assert.equal(W(r, 'a').status, 'crashed')
+  assert(!W(r, 'a').questions.length, 'the whole-branch pass dropped the question about the fixed handed finding: ' + JSON.stringify(W(r, 'a').questions))
+  assert(r.questions.some(q => q.q.includes('README still says')), JSON.stringify(r.questions)) })
+await t('D34i a workstream that crashed after merging, before its human check, pauses the repo', async () => {
+  const { r } = await go({ cycles: 1, workstreams: [ws('a', { humanCheck: 'look at it' })] }, { 'a implement': () => ({ sharedEdits: 'x' }) })
+  assert.equal(W(r, 'a').merged, true)
+  assert.equal(r.repos[0].verdict, 'paused', JSON.stringify(r.repos[0].verdict)) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('crashed-workstream state and cross-list ask-once checks ok')

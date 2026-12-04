@@ -9,8 +9,7 @@ Usage: python3 stale_sweep.py [--dry-run | --self-test]
 
 Shared names: `RUNNER` (the orphan-runner pattern) and `classify` are importable and importing this
 file runs nothing (main is behind `if __name__ == "__main__"`). Another sweeper should load them with
-importlib from the installed plugin, newest version of
-~/.claude/plugins/cache/<marketplace>/hydra/<version>/skills/run/stale_sweep.py, not copy the regex.
+importlib from the installed plugin's newest skills/run/stale_sweep.py, not copy the regex.
 """
 import contextlib, importlib.util, io, os, re, signal, subprocess, sys
 
