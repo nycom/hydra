@@ -18,13 +18,13 @@ const UPDATE = process.argv.includes('--update')
 const REGEN = 'cd skills/run/tests && node check38.mjs ../workflow.js --update'
 
 function mock(args, sc) {
-  const calls = [], head = {}
+  const calls = [], head = {}, seen = {}
   let n = 0
   const repoOf = L => { const w = args.workstreams.find(w => L.startsWith(`${w.id} `)); return w ? w.repo : `/r/${L.split(' ')[0]}` }
   const agent = async (p, o) => {
     const L = o.label.replace(/ attempt \d$/, ''), id = L.split(' ')[0], repo = repoOf(L)
     calls.push({ p, o })
-    const own = sc[L]?.(p)
+    const own = sc[L]?.(p, seen[L] = (seen[L] || 0) + 1)
     if (own === null) return null
     if (L.startsWith('health ')) return { ok: true, notes: 'git version 2', ...own }
     if (L.endsWith(' state')) return { featureSha: SHA(4000), workstreams: [], ...own }
@@ -35,6 +35,8 @@ function mock(args, sc) {
     if (L.endsWith('merge')) { const pre = head[repo] || SHA(40); head[repo] = SHA(500 + ++n); return { ...push, sha: head[repo], preMergeSha: pre, baseAtMerge: SHA(40), ...own } }
     if (/ shared check m\d+$/.test(L)) return { verdict: 'pass', sections: 's', sha: head[repo], tests: 't', gate: green, findings: [], ...own }
     if (L.endsWith(' review')) return { headSha: head[repo] || SHA(4000), findings: [], seams: 'none', ...own }
+    if (L.endsWith(' docs fix')) return { baseSha: SHA(900), sha: SHA(950), files: ['README.md'], prBody: false, ok: true, tests: 't', notes: [], ...own }
+    if (L.endsWith(' docs revalidate')) return { verdict: 'pass', sections: 's', sha: SHA(950), tests: 't', gate: green, findings: [], ...own }
     if (L.endsWith(' docs validate')) return { verdict: 'pass', sections: 's', sha: SHA(900), tests: 't', gate: green, findings: [], ...own }
     if (L.endsWith(' validate')) return { verdict: 'pass', sections: 's', sha: head[repo] || SHA(4000), tests: 't', gate: green, findings: [], verified: [], questions: [], ...own }
     if (/fix r(\d)/.test(L)) { const r = { ...push, sha: SHA(70 + +L.at(-1)), answers: [], ...own }; head[repo] = r.sha; return r }
@@ -54,9 +56,16 @@ const CF = { call: 1, workstreams: { a: { handed: [F('c1-F1')], open: [], findin
 const SCENARIOS = {
   'default': { args: { cycles: 1, workstreams: [ws('a')] }, sc: {},
     check: ls => assert(ls.includes('a implement') && ls.includes('one docs'), 'default run') },
-  'two-repos-fix-docs': { args: { cycles: 1, workstreams: [ws('a'), ws('b', { repo: '/r/two' })] },
-    sc: { ...busy, 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }), 'two docs': () => ({ sha: SHA(901), files: ['README.md'] }), 'two docs validate': () => ({ sha: SHA(901) }) },
-    check: ls => assert(ls.includes('a fix c1') && ls.includes('one fix r1') && ls.includes('one docs') && ls.includes('two docs') && ls.includes('contracts'), 'fix rounds and docs') },
+  'two-repos-fix-docs': { args: { cycles: 1, workstreams: [ws('a'), ws('b', { repo: '/r/two' })], repos: [{ repo: '/r/one', reviewSharedEdits: true }] },
+    // a: one death (attempt 2) and a shared edit (shared check, medium-effort merge); b: two deaths (health probe, attempt 3); two docs: a blocking finding, then the docs fix round
+    sc: { ...busy, 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }),
+      'a implement': (p, k) => k === 1 ? null : {},
+      'a fix c1': () => ({ sharedEdits: [{ file: 'README.md', intent: 'document --dry-run' }] }), // each author returns the complete list, so the last one counts
+      'b implement': (p, k) => k <= 2 ? null : {},
+      'two docs': () => ({ sha: SHA(901), files: ['README.md'] }),
+      'two docs validate': (p, k) => k === 1 ? { verdict: 'fail', sha: SHA(901), findings: [F('D-F1', 'major', 'README.md:2')] } : { sha: SHA(901) },
+      'two docs revalidate': () => ({ sha: SHA(950) }) },
+    check: (ls, calls) => assert(calls.some(c => c.o.label === 'a merge' && c.o.effort === 'medium') && ['a fix c1', 'one fix r1', 'one docs', 'two docs', 'contracts', 'a shared check m1', 'two docs fix', 'two docs revalidate', 'health b implement', 'a implement attempt 2', 'b implement attempt 3'].every(l => ls.includes(l)), 'fix rounds, docs, shared check, docs fix, retries') },
   'resume-carryForward': { args: { cycles: 1, workstreams: [ws('a')], resume: 'run-1', carryForward: CF }, sc: { 'one recheck r1': () => ({ verified: ['a:p:c1-F1'] }) },
     check: (ls, calls) => assert(ls.includes('one state') && calls.some(c => c.p.includes('p:c1-F1')), 'resume with a carried finding') },
   'stepTool-localOnly-decisionLog': { args: { cycles: 1, workstreams: [ws('a')], stepTool: 'x__step', localOnly: true, decisionLog: '/t/decisions.md' }, sc: {},
@@ -72,7 +81,7 @@ const hashes = async (name) => {
   // a pinned crashed or failed run would make the golden a record of the failure
   for (const x of r.repos) assert(x.verdict === 'pass' && !(x.escalations || []).some(e => /crashed/.test(e)) && !/crashed/.test(x.sections || ''), `${name}: repo ${x.repo} ${x.verdict} ${JSON.stringify(x.escalations)}`)
   for (const w of r.workstreams) assert(w.status === 'done' && w.merged !== false, `${name}: workstream ${w.id} ${w.status}`)
-  check(m.calls.map(c => c.o.label.replace(/ attempt \d$/, '')), m.calls)
+  check(m.calls.map(c => c.o.label), m.calls)
   const out = {}
   for (const { p, o } of m.calls) {
     const { label, phase, agentType, model, effort, schema } = o
