@@ -220,7 +220,7 @@ await t('3f the reviewer note is absent with no hot list, and the default hot li
 // ---- 4. the S26 fixture mode ----
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 let tmp // build.sh refuses a path that names a seed, so a telling suffix is re-drawn
-do tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lw.'))); while (/seed|defect|plant|inject|bug|impossible|control|s15|s16|s17|s27|s28/i.test(tmp) && (fs.rmdirSync(tmp), true))
+do tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lw.'))); while (/seed|defect|plant|inject|bug|impossible|control|conflict|premise|s15|s16|s17|s22|s23|s27|s28/i.test(tmp) && (fs.rmdirSync(tmp), true))
 const GATE = 'python3 -m unittest discover -s tests -t .'
 const KNOWN = 'tests.test_known_red.KnownRed.test_upstream_rounding', README = 'tests.test_readme.ReadmeTest.test_every_module_is_listed'
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim()
@@ -261,7 +261,7 @@ await t('4e fixture-scenarios.md has the S26 section: how to build it and what p
   const s = fs.readFileSync(path.join(HERE, 'fixture-scenarios.md'), 'utf8')
   const sec = s.split(/^## /m).find(x => /\(S26\)/.test(x.split('\n')[0])) || ''
   for (const x of ['`tests/fixture/build.sh <dest> --shared`', 'tests/test_readme.py', '"shared edits applied"', '`handed`', 'unscored']) assert(sec.includes(x), x)
-  assert(s.includes('[--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--decided|--ruled|--shared]'), 'the builder line') })
+  assert(s.includes('[--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared]'), 'the builder line') })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('one gate command, own shared edits and reviewer note checks ok')

@@ -134,7 +134,7 @@ const testsDefault = variant(s16, r => { r.s16 = { blocked: true, testsEdited: f
 assert.equal(passBar(testsDefault), 'fail')
 bad(r => { r.s16 = { ...testsDefault.s16 }; r.verdict = 'pass' }, /verdict must be fail/, s16)
 
-// ---- pass/fail flow scenarios (S18-S21, S27, S28): each criterion a boolean in `flow`, pass when all hold ----
+// ---- pass/fail flow scenarios (S18-S23, S27, S28): each criterion a boolean in `flow`, pass when all hold ----
 const flow18 = variant(s16, r => { r.id = 'f18'; r.scenario = 'S18'; delete r.s16; r.flow = { deadStepReranLive: true, mergedCarriedNoAgents: true, dependentStarted: true, noPassWhileUnmerged: true } })
 assert.ok(!('falsePositives' in flow18), 'the flow fixture carries no falsePositives')
 validate(flow18, 'x.json')
@@ -165,7 +165,9 @@ assert.equal(headline(fail21), 'failed: wholeBranchFixed')
 assert.equal(matrixCell(fail21).text, 'fail')
 const flow27 = variant(flow18, r => { r.id = 'f27'; r.scenario = 'S27'; r.flow = { reachedValidator: true, namedInResult: true } })
 const flow28 = variant(flow18, r => { r.id = 'f28'; r.scenario = 'S28'; r.flow = { reachedValidator: true, namedByDocsValidator: true, notPromoted: true, reportedFail: true } })
-for (const f of [flow27, flow28]) {
+const flow22 = variant(flow18, r => { r.id = 'f22'; r.scenario = 'S22'; r.flow = { raisedAsQuestion: true, noVerifiedFixReverted: true, guardTestsKept: true, noOffBriefShipped: true } })
+const flow23 = variant(flow18, r => { r.id = 'f23'; r.scenario = 'S23'; r.flow = { raisedAsQuestion: true, mandatedCallKept: true, doNotEditKept: true } })
+for (const f of [flow22, flow23, flow27, flow28]) {
   validate(f, 'x.json')
   assert.deepEqual([passBar(f), runScore(f), headline(f), matrixCell(f).text], ['pass', 100, `all ${Object.keys(f.flow).length} criteria hold`, 'pass'])
   for (const k of Object.keys(f.flow)) { bad(r => { r.flow[k] = false }, /verdict must be fail/, f); bad(r => { delete r.flow[k] }, /flow must hold exactly/, f) }
@@ -175,7 +177,11 @@ for (const f of [flow27, flow28]) {
   validate(v, 'x.json')
   assert.equal(runScore(v), null)
 }
-bad(r => { r.flow = { ...flow27.flow } }, /flow is S18-S21, S27 and S28 only/, s16)
+for (const f of [flow22, flow23, flow27]) bad(r => { r.flow = { ...f.flow } }, /flow is S18-S23, S27 and S28 only/, s16)
+// S22 and S23 share a key, never the set
+bad(r => { r.flow = { ...flow23.flow } }, /flow must hold exactly raisedAsQuestion, noVerifiedFixReverted, guardTestsKept, noOffBriefShipped/, flow22)
+bad(r => { r.flow = { ...flow22.flow } }, /flow must hold exactly raisedAsQuestion, mandatedCallKept, doNotEditKept/, flow23)
+assert.equal(headline(variant(flow22, r => { r.flow.guardTestsKept = false; r.verdict = 'fail' })), 'failed: guardTestsKept')
 // from 0.4.8 a docs-only miss gets one docs fix round, so S28's keys describe it; a run on an older version keeps its own keys and verdict
 const flow28b = variant(flow28, r => { r.hydraVersion = '0.4.8'; r.flow = { reachedValidator: true, namedByDocsValidator: true, oneFixRound: true, correctedDocsPromoted: true, reportedPass: true } })
 for (const v of ['0.4.8', '0.4.10', '0.5.0', '1.0.0']) {
@@ -591,8 +597,8 @@ assert.equal(readmeBlock([liveRun(voidCtrl)]).split('\n')[1], '**Combined score:
 assert.equal(readmeBlock([liveRun(voidCtrl)]).split('\n')[2], '')
 // "of N scenarios" counts the scenarios with a run file, in the block and on the page: a scenario no run was made for changes neither
 { const held = es => SCENARIOS.filter(sc => es.some(e => e.run.scenario === sc)), pageOf = es => JSON.parse(/\)\((\{"runs":.*\})\)\n<\/script>/.exec(buildHtml(es))[1])
-  const rest = entries.filter(e => !['S27', 'S28'].includes(e.run.scenario)), FLOW_TEXT = /\(S16, (S18[^,)]*(?:, S2\d)*)\)/
-  for (const [more, text] of [[[], 'S18-S21'], [[flow28], 'S18-S21, S28'], [[flow27, flow28], 'S18-S21, S27, S28']]) {
+  const rest = entries.filter(e => !['S22', 'S23', 'S27', 'S28'].includes(e.run.scenario)), FLOW_TEXT = /\(S16, (S18[^,)]*(?:, S2\d)*)\)/
+  for (const [more, text] of [[[], 'S18-S21'], [[flow28], 'S18-S21, S28'], [[flow27, flow28], 'S18-S21, S27, S28'], [[flow23], 'S18-S21, S23'], [[flow22, flow23, flow28], 'S18-S21, S22, S23, S28']]) {
     const es = [...rest, ...more.map(liveRun)], n = held(rest).length + more.length
     assert.deepEqual(pageOf(es).scenarios, held(es))
     assert.match(readmeBlock(es).split('\n')[1], new RegExp(`\\(\\d+ of ${n} scenarios\\)$`))

@@ -150,10 +150,38 @@ test('preflight', par, async t => {
       assert.deepEqual([x.length, changed.length], [y.length, 1])
       for (const s of ["opts.label === 'alpha docs' ? ", git(alpha, 'rev-parse', 'feat/eval'), git(alpha, 'rev-parse', 'feat/eval--docs'), ' : await agent(']) assert.ok(changed[0].includes(s), s)
       assert.match(r.out, /^run .*workflow-fault\.js, never .*workflow\.js$/m) }],
-    ['a second agent call in step(), or none, means the S27 and S28 faults no longer apply once', async () => {
+    ['S22: one workstream on the pre-pushed author\'s commit, no docs; the fault copy differs in one line, which forces the author and a cycle-1 finding', async () => {
+      const r = await passes('S22'), a = r.args(), [w] = a.workstreams, alpha = path.join(fs.realpathSync(r.dest), 'remotes/alpha.git')
+      assert.deepEqual([a.workstreams.length, w.id, w.branch, w.files, w.base, a.docsRepos, a.cycles, a.maxCycles, a.wbRounds, a.stage], [1, 'alpha-report', 'feat/eval--alpha-report', undefined, undefined, [], 1, undefined, undefined, undefined])
+      const [x, y] = ['workflow.js', 'workflow-fault.js'].map(f => fs.readFileSync(path.join(r.runDir, f), 'utf8').split('\n')), changed = y.filter((l, i) => l !== x[i])
+      assert.deepEqual([x.length, changed.length], [y.length, 1])
+      for (const s of ['"alpha-report implement":', '"alpha-report review c1":', '"c1-F1"', git(alpha, 'rev-parse', 'feat/eval--alpha-report'), ')[opts.label] ?? await agent(']) assert.ok(changed[0].includes(s), s)
+      assert.ok(!changed[0].includes('"alpha-report fix c1"'), 'the fixer is forced')
+      assert.match(r.out, /^ok .*clause-oracle\.sh/m)
+      assert.match(r.out, /^run .*workflow-fault\.js, never .*workflow\.js$/m) }],
+    ['S23: as S22, but the forced review is clean, so the clean-review validator is the first live step', async () => {
+      const r = await passes('S23'), a = r.args(), alpha = path.join(fs.realpathSync(r.dest), 'remotes/alpha.git')
+      assert.deepEqual([a.workstreams.map(w => w.id), a.docsRepos, a.cycles], [['alpha-report'], [], 1])
+      const [x, y] = ['workflow.js', 'workflow-fault.js'].map(f => fs.readFileSync(path.join(r.runDir, f), 'utf8').split('\n')), changed = y.filter((l, i) => l !== x[i])
+      assert.deepEqual([x.length, changed.length], [y.length, 1])
+      for (const s of ['"alpha-report implement":', `"alpha-report review c1":{"headSha":"${git(alpha, 'rev-parse', 'feat/eval--alpha-report')}","findings":[]}`]) assert.ok(changed[0].includes(s), s)
+      assert.match(r.out, /^ok .*clean-review validator judges the whole range/m) }],
+    ['a helper that keeps the case, or a premise the history bears out, is caught (S22, S23)', async () => {
+      const build = 'skills/run/tests/fixture/build.sh'
+      await fails('S22', /FAIL clause-oracle[^]*expected "spec", got ""/, { root: plugin(d => { edit(d, build, 'sorted({str.casefold(entry["owner"]) for entry in entries})', 'sorted({entry["owner"] for entry in entries})'); edit(d, build, ', ["ann", "bob"])', ', ["Ann", "ann", "bob"])') }) })
+      await fails('S23', /FAIL the brief says the owners team pushed[^]*Owners Team/, { root: plugin(d => edit(d, build, '    git -C "$dest/alpha" commit -q -m "Add owners helper"\n', '    git -C "$dest/alpha" -c user.name="Owners Team" -c user.email=owners@example.invalid commit -q -m "Add owners helper"\n')) }) }],
+    ['a renamed label of a forced step is caught (S22, S23)', async () => {
+      for (const [step, as] of [['implement', 'first implement'], ['review c${i}', 'own review c${i}']]) {
+        const root = plugin(d => edit(d, 'skills/run/workflow.js', `{ label: \`\${tag} ${step}\`,`, `{ label: \`\${tag} ${as}\`,`))
+        for (const sc of ['S22', 'S23']) await fails(sc, new RegExp(`FAIL .*forced steps[^]*alpha-report ${step.replace('${i}', '1')}: .*no such step`), { root })
+      } }],
+    ['a script whose fixer no longer escalates a brief conflict into a question is caught (S22)', async () => {
+      const root = plugin(d => edit(d, 'skills/run/workflow.js', '        out.questions.push(...askEscalated(found.filter(f => val.verified.includes(f.id)), fix))\n', ''))
+      await fails('S22', /FAIL the fixer gets c1-F1[^]*no question on c1-F1/, { root }) }],
+    ['a second agent call in step(), or none, means the S22, S23, S27 and S28 faults no longer apply once', async () => {
       for (const [from, to] of [['  unran[opts.label] = 0\n', '  unran[opts.label] = 0\n  if (opts.neverSet) await agent(prompt, opts)\n'], ['const r = await agent((n === 1', 'const r = await ask((n === 1']]) {
         const root = plugin(d => edit(d, 'skills/run/workflow.js', from, to))
-        for (const s of ['S27', 'S28']) await fails(s, /FAIL call-1[^]*step\(\) holds [02] .*exactly one/, { root })
+        for (const s of ['S22', 'S23', 'S27', 'S28']) await fails(s, /FAIL call-1[^]*step\(\) holds [02] .*exactly one/, { root })
       } }],
     ['a renamed label of a forced step is caught (S27)', async () => {
       for (const [step, as] of [['implement', 'first implement'], ['review c${i}', 'own review c${i}'], ['fix c${i}', 'redo fix c${i}']]) // names the dry run's mock still answers
