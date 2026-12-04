@@ -15,6 +15,7 @@ The top level is in SKILL.md, section 4.
   findingsFixed, open, sharedEdits, questions, notes, escalations, tests,
   gateTail, merged, preMergeSha, baseAtMerge, evidence, findings, handed, churn}`, plus `decision` after a block with questions (empty list in `wholeBranch` stage);
   `handed` = the one-line findings handed to the whole-branch pass (fix outside `files[]`);
+  a workstream whose code threw keeps its partial state with status `crashed` and a final `crashed: ...` escalation (`merged` only if its sha is on origin, so `after` dependents still run);
   `evidence` maps each workstream validator step (`validate c1`, `validate c1 delta`, …) to the
   commands it says it ran per step; `churn` = `[{cycle, files}]`, one entry per cycle whose
   delta validation returned a new regression-kind blocker in a file that cycle's fixer was
@@ -35,6 +36,7 @@ The top level is in SKILL.md, section 4.
   a whole-branch `pass` can still carry an escalation the recheck accepted: the finding
   stays `open` in `findings` but leaves `open` (it blocks nothing there), and `questions`
   holds its escalation question, so that pass is not the default path until the user answers;
+  a repo question about `<ws>:<id>` is dropped when that workstream already asks about `<id>`;
   `flaky` = the run-wide flaky registry for that repo; `seams` = the
   whole-branch reviewer's seam inventory, one line per place a workstream's
   changed signature, field, config key, default, enum value or error shape is

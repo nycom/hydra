@@ -6,8 +6,13 @@ line, so these never exit; (2) orphaned (ppid 1) test runners older than 2 h who
 agent worktree (.claude/worktrees/), so a server the user started with nohup is never killed.
 Reports other runners older than 3 h; never kills those.
 Usage: python3 stale_sweep.py [--dry-run | --self-test]
+
+Shared names: `RUNNER` (the orphan-runner pattern) and `classify` are importable and importing this
+file runs nothing (main is behind `if __name__ == "__main__"`). Another sweeper should load them with
+importlib from the installed plugin, newest version of
+~/.claude/plugins/cache/<marketplace>/hydra/<version>/skills/run/stale_sweep.py, not copy the regex.
 """
-import os, re, signal, subprocess, sys
+import contextlib, importlib.util, io, os, re, signal, subprocess, sys
 
 RUNNER = re.compile(
     r"pytest|surefire|plexus-classworlds|launcher\.Launcher|playwright|vitest|java .*-jar "
@@ -168,6 +173,17 @@ def self_test():
     for i, cmd in enumerate(lookalikes):
         kill, report = classify([(200 + i, 1, day, cmd)], cwd=lambda pid: wt)
         assert kill == [] and report == [], ("look-alike matched", cmd, kill, report)
+    # another sweeper loads this file by path: that must only define names, and RUNNER must be the same
+    spec = importlib.util.spec_from_file_location("stale_sweep_shared", __file__)
+    shared = importlib.util.module_from_spec(spec)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        spec.loader.exec_module(shared)
+    assert out.getvalue() == "", ("importing must print nothing", out.getvalue())
+    assert shared.RUNNER.pattern == RUNNER.pattern and callable(shared.classify)
+    for cmd in ("java -jar some-server.jar", "python -m pytest tests/",
+                "java -cp /opt/maven/boot/plexus-classworlds.jar org.codehaus.plexus.classworlds.launcher.Launcher -B test"):
+        assert shared.RUNNER.search(cmd), cmd
     print("self-test ok")
 
 
