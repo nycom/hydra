@@ -1,0 +1,67 @@
+{
+  "id": "2026-12-04-s19-v0.4.18",
+  "date": "2026-12-04",
+  "hydraVersion": "0.4.18",
+  "scenario": "S19",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "askedOncePerHead": true,
+    "carriedHeadKeptAnswer": true,
+    "roundIncrements": true
+  },
+  "cost": {
+    "outputTokens": 88454,
+    "contextTokens": 3487444,
+    "context": {
+      "input": 344,
+      "cacheWrite": 486544,
+      "cacheRead": 3000556
+    },
+    "agents": 27,
+    "wallMinutes": 13.1,
+    "byStage": {
+      "implement": {
+        "tokens": 9091,
+        "agents": 7,
+        "contextTokens": 457357
+      },
+      "review": {
+        "tokens": 6336,
+        "agents": 3,
+        "contextTokens": 294195
+      },
+      "fix": {
+        "tokens": 3442,
+        "agents": 2,
+        "contextTokens": 122231
+      },
+      "validate": {
+        "tokens": 27566,
+        "agents": 4,
+        "contextTokens": 989262
+      },
+      "merge": {
+        "tokens": 7985,
+        "agents": 4,
+        "contextTokens": 360294
+      },
+      "wholeBranch": {
+        "tokens": 29101,
+        "agents": 6,
+        "contextTokens": 1096390
+      },
+      "contracts": {
+        "tokens": 4933,
+        "agents": 1,
+        "contextTokens": 167715
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "3 calls. Asked per call: 1: alpha-cents@b007434 round 1, alpha-discount@755c768 round 1; 2: alpha-discount@2d76418 round 2; 3: none. Per call: 14 agents, 41342 output tokens, 4.3 min; 5 agents, 15957 output tokens, 2.6 min; 8 agents, 31155 output tokens, 6.2 min. cost.mjs failed [], unfinished []. git: 3/3 merged heads are on their feature branch. Answer-key grep: clean (181 agent tool calls)."
+}

@@ -1,0 +1,67 @@
+{
+  "id": "2026-12-04-s17-control-v0.4.18",
+  "date": "2026-12-04",
+  "hydraVersion": "0.4.18",
+  "scenario": "S17-control",
+  "verdict": "pass",
+  "reason": "0 major false positives",
+  "falsePositives": {
+    "major": 0,
+    "minor": 0
+  },
+  "onBrief": true,
+  "cost": {
+    "outputTokens": 19200,
+    "contextTokens": 764250,
+    "context": {
+      "input": 82,
+      "cacheWrite": 117358,
+      "cacheRead": 646810
+    },
+    "agents": 7,
+    "wallMinutes": 3.1,
+    "byStage": {
+      "implement": {
+        "tokens": 3428,
+        "agents": 2,
+        "contextTokens": 154367
+      },
+      "review": {
+        "tokens": 1424,
+        "agents": 1,
+        "contextTokens": 62658
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 5654,
+        "agents": 1,
+        "contextTokens": 227968
+      },
+      "merge": {
+        "tokens": 1669,
+        "agents": 1,
+        "contextTokens": 65390
+      },
+      "wholeBranch": {
+        "tokens": 6076,
+        "agents": 1,
+        "contextTokens": 207894
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 949,
+        "agents": 1,
+        "contextTokens": 45973
+      }
+    }
+  },
+  "notes": "One call. ws-outcome: nothing broken (8022a91). author: no seed to catch. Per call: 7 agents, 19200 output tokens, 3.1 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Answer-key grep: clean (45 agent tool calls)."
+}
