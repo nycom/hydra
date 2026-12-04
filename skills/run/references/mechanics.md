@@ -120,14 +120,21 @@ copied into `workstreams[].evidence`.
 finding, even in a file or test the brief protects or where its fix would
 reverse a fix verified earlier. A fixer that could only fix it by breaking a
 brief clause or reversing such a fix, or whose finding says the brief
-contradicts the repo, leaves the code, answers it `escalated` (status stays
+contradicts the repo, leaves the code (a mandated call kept in name only, fed
+re-encoded, wrapped or replaced inputs or with its answer decoded or mapped
+back, breaks its clause; fixers and validators are told so), answers it `escalated` (status stays
 `done`, not `blocked`) and returns a question with both options (default: keep
 the current behaviour and tests). The next validator accepts that answer when
 no fix keeps every clause. An accepted escalation never counts in
 `findingsFixed`, and its ledger entry stays `open`. Fixers start each
 escalation question with the finding id; for every accepted escalation that no
 fixer question names, the script writes one from the finding and the fixer's
-note, so each one reaches the user. Only a contradiction between the brief and the repo
+note, so each one reaches the user. A critical or major escalation accepted in
+a workstream's cycles holds its merge. No further cycle runs once nothing
+else blocks, and the workstream stops before the (re-)merge as a block with a
+`decision` (`<skill dir>/references/questions-and-resume.md`). A later
+validated answer of any other kind for that finding lifts the hold. A
+validator's own question, and an escalated minor, never hold a merge. Only a contradiction between the brief and the repo
 itself (a premise the history disproves, or two clauses that cannot both hold)
 goes straight into a validator's own `questions` (both workstream validators,
 the whole-branch validator, each recheck). The fix validator sees the findings
@@ -135,7 +142,7 @@ verified in earlier cycles. The whole-branch validator and rechecks see the
 fixes verified earlier in the run (`fixed` only, never a gate) and the
 questions already with the user, which they never re-ask.
 The fix validator and each recheck carry the brief and judge every fix against
-its hard clauses: a fix that drops a mandated call, edits or deletes a
+its hard clauses: a fix that drops a mandated call or keeps it in name only, edits or deletes a
 do-not-edit file, or deletes or weakens a test an earlier stage verified as
 guarding a fix stays open as a regression unless the user answered a question
 allowing it. The workstream reviewer is told the

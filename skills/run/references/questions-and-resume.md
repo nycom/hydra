@@ -86,7 +86,18 @@ workstream unmerged gets no whole-branch pass (`verdict: "incomplete"`,
 returns `blocked` with questions leaves `workstreams[].decision: {questions,
 answer}`; ask the user through AskUserQuestion and re-run with `decisions.<id>` (see the args table),
 `resumeFromRunId`, `resume` and `carryForward`: that same workstream resumes at implement on its
-branch, never a new fix-up workstream. An author blocked only on an optional
+branch, never a new fix-up workstream. A critical or major finding that a
+workstream fixer escalated and its validator accepted blocks the same way.
+That covers every `ESCALATE` case: a fix that would break a clause, one that
+would reverse a verified fix, and a brief that contradicts the repo. The
+workstream stops before its merge, or its re-merge after a human-check fix,
+with `status: "blocked"` and a `decision` holding the escalation questions.
+Merging on their default could ship a head that breaks a brief clause. On the
+resume the finding comes back as `p:<id>` and needs one more fix and validate
+cycle. Edit the brief clause the answer settles, as for any `decisions`
+answer, or the fixer escalates it again and the workstream is held again. A
+later validated answer of any other kind (fixed, answered, declined) lifts the
+hold and drops its question. An escalated minor never holds a merge. An author blocked only on an optional
 sub-part, with every other part done, the gate green, the head pushed and each
 question's default implemented, returns `blocked` with `ok: true`: the run
 continues to review and merge with the defaults and carries the questions;

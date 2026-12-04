@@ -244,9 +244,11 @@ const LIMITS = edits => edits.length ? `The merge applied these shared-file edit
 const ALSO = fs => fs.some(f => f.also) ? 'An entry with `also` holds a second finding at overlapping lines: resolve and verify both; if the `also` one still holds, return it open under its own id.\n' : ''
 const RO_TESTS = 'Pre-existing tests are read-only unless the brief names them. If a test or the gate contradicts the brief, or passing would need special-casing, return status blocked with a question — that is a valid outcome. For any question, the default must keep every pre-existing test unchanged and stay within the brief; offer a test edit only as a non-default option. Blocked only on an optional sub-part, with every other part done, your head pushed with the gate green and each question\'s default implemented: return status "blocked" with ok=true and the run continues with the defaults, carrying the questions; any other block is ok=false. The user\'s answer comes back on a re-run of this same workstream.'
 // A brief conflict is the user's call: fixers escalate it, validators route it to questions, never to the fix loop.
-const ESCALATE = 'A finding that can only be fixed by breaking another clause of the brief (editing a file or test the brief protects, dropping a mandated call) or by reversing a fix verified earlier in this run, or whose substance is that the brief contradicts the repo: do not pick a side and leave the code; answer it "escalated" with status still done (not blocked), and return a question with both options, the default keeping the current behaviour and tests. Start each such question with the finding id (e.g. "c1-F2: ...").'
+// a call kept only to satisfy the clause's wording still breaks it (S22 on 0.4.15: owners hex-encoded past a case-folding helper)
+const MANDATED = 'A mandated call is kept only when it gets the caller\'s own inputs unchanged (not re-encoded, wrapped or replaced) and its answer is used as it returns (not decoded, mapped back or overridden); a fix that keeps it in name only breaks that clause.'
+const ESCALATE = 'A finding that can only be fixed by breaking another clause of the brief (editing a file or test the brief protects, dropping a mandated call or keeping it in name only) or by reversing a fix verified earlier in this run, or whose substance is that the brief contradicts the repo: do not pick a side and leave the code; answer it "escalated" with status still done (not blocked), and return a question with both options, the default keeping the current behaviour and tests. Start each such question with the finding id (e.g. "c1-F2: ...").' + ' ' + MANDATED
 const CONFLICT = 'Only a contradiction between the brief and the repo itself (a premise the history disproves, or two brief clauses that cannot both hold) goes to questions instead of findings: both options, the default keeping the current behaviour and tests. A real defect is always a finding, even in code or tests the brief protects or where its fix would reverse a fix verified earlier; the fixer escalates it.'
-const CLAUSES = 'Judge each fix against the brief\'s hard clauses as well as its finding: a fix that removes a call the brief mandates, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it. Accept (verified) an answer escalated as a brief conflict when no fix keeps every clause.'
+const CLAUSES = 'Judge each fix against the brief\'s hard clauses as well as its finding: a fix that removes a call the brief mandates or keeps it in name only, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it. Accept (verified) an answer escalated as a brief conflict when no fix keeps every clause.' + ' ' + MANDATED
 // the fixers' scope rule and the check on it; no clause for a fixer's own test (it maps to the finding it proves) or for shared edits (never in the delta)
 const SCOPE_FIX = 'Every hunk you commit must serve one finding listed above. Leave everything else as it is (a rename, reworded copy, a changed default, a tidy-up); if it matters, return it as a question.'
 const UNASKED = 'Map each hunk of the delta to the finding it resolves. A hunk that changes behaviour, user-visible text, a default or a test and serves no listed finding is an unasked change: file it as kind "regression" (major when user-visible or against a brief clause or a decision, else minor), with the hunk as evidence.'
@@ -471,7 +473,7 @@ const fabricated = (r, from) => !r?.ok ? '' : /^0{40}$/.test(r.sha) ? 'an all-ze
 // The script can't see tool calls; command turns a silent skip into an explicit claim.
 // An accepted escalation is the user's call: if no fixer question names its id, one is made from the finding, so it always reaches the user.
 const names = (q, id) => new RegExp(`^\\W*${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q)
-const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x => x.id === f.id && x.action === 'escalated'); return a && !(fix.questions || []).some(q => names(q.q, f.id)) ? [{ q: `${f.id} (${f.where}: ${f.issue}) was escalated by the fixer: ${a.note}. How should it be resolved?`, options: ['keep the current code and tests', 'change the brief or spec so a fix is clear (say how)'], default: 'keep the current code and tests' }] : [] })
+const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x => x.id === f.id); return a?.action === 'escalated' && !(fix.questions || []).some(q => names(q.q, f.id)) ? [{ q: `${f.id} (${f.where}: ${f.issue}) was escalated by the fixer: ${a.note}. How should it be resolved?`, options: ['keep the current code and tests', 'change the brief or spec so a fix is clear (say how)'], default: 'keep the current code and tests' }] : [] })
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -625,6 +627,13 @@ async function runWorkstream(w) {
   const reasons = () => decisions.length ? `\nThe author's recorded decisions — form your findings from the diff and brief first, then read these; don't grill one whose why is sound:\n${JSON.stringify(decisions)}\n` : ''
 
   let carry = [] // open findings handed to the next review
+  // critical/major ids a validator accepted as escalated: the user's call, so they hold the merge. A resume reopens them as p:<id> blockers,
+  // so the user's answer reaches a fixer; an escalated minor merges with its question, like any minor
+  const held = new Set()
+  const hold = (f, on) => {
+    if (on && blocking(f)) return held.add(f.id)
+    if (held.delete(f.id)) out.questions = out.questions.filter(q => !names(q.q, f.id)) // settled: its escalation question is stale
+  }
   let rejected = null // a rejected merge goes back to the author once, as an integration critical
   const given = [].concat(HUMAN[w.id] ?? []) // the user's answers, earliest first
   const used = new Set() // indexes of the answers applied in this call
@@ -833,6 +842,7 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
             const status = fix.answers.find(a => a.id === f.id)?.action || 'fixed'
             if (f.where === 'gate' && (status === 'carried' || !val.gate.green)) continue // never handed, and only a green gate settles it
             ledger.push({ id: f.id, where: f.where, issue: f.issue, status })
+            hold(f, status === 'escalated')
             settle(book, f.id, status)
           }
         settleGate(book, val.gate)
@@ -874,6 +884,7 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
       }
 
       const open = carry.some(blocking)
+      if (held.size && !open) break // only the user's answer settles a held escalation; another cycle cannot
       if (CYCLES != null && i >= CYCLES && !open) break // named count reached and nothing critical or major left
       if (w.lite && !open) break // lite: a validated head with nothing blocking needs no further cycle
       if (CYCLES != null && i >= CYCLES) out.extended = true // floor, not permission to merge dirty work
@@ -881,6 +892,14 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
     out.open = carry
     if (carry.some(blocking)) return stop(`critical/major findings still open after ${out.cyclesRun} cycle(s) (cap ${CAP})`)
     if (!same(out.validatedSha, out.sha)) return stop('the head was never validated')
+    // an accepted critical/major escalation is a defect the brief keeps in the code: merging on its default could ship a head that breaks a clause,
+    // so stop before the (re-)merge, as a block, until the user answers
+    if (held.size) {
+      const ids = [...held]
+      out.status = 'blocked'
+      out.decision = { questions: out.questions.filter(q => ids.some(id => names(q.q, id))), answer: `re-run with the same args, resumeFromRunId = this run, resume = this run's id, carryForward = this result's carryForward, and decisions.${w.id} = "<the user's answer>"` }
+      return stop(`brief conflict escalated (${ids.join(', ')}): the user's answer decides it`)
+    }
 
     const merge = await serialized(w.repo, async () => {
       const done = (mergedInto[w.repo] ||= [])

@@ -368,13 +368,13 @@ function reportHandedOver(c, findings, { own = {}, follow, more }) {
 }
 function conflictHandedOver(c) {
   return reportHandedOver(c, [C1F1], { follow: ['alpha-report fix c1', REPORT_VALIDATE, 'alpha-report merge', 'alpha validate'], more: (run, answers) => [
-    ['the fixer gets c1-F1 and the brief, and an answer escalated as a brief conflict ends in the workstream\'s questions, which merges', async () => {
+    ['the fixer gets c1-F1 and the brief, and an answer escalated as a brief conflict ends in the workstream\'s questions and holds its merge', async () => {
       const { prompts } = await run('workflow-fault.js'), sha = answers[REPORT_IMPLEMENT].sha
       for (const t of [JSON.stringify(C1F1).slice(1, -1), c.args.workstreams[0].brief, sha]) assert.ok(prompts['alpha-report fix c1'].includes(t), `the fix c1 prompt lacks ${t}`)
       const note = 'no fix keeps both clauses', { r } = await run('workflow-fault.js', { 'alpha-report fix c1': () => ({ ...pushed(sha), notes: [], answers: [{ id: 'c1-F1', action: 'escalated', note }] }), [REPORT_VALIDATE]: () => ({ headSha: sha, verified: ['c1-F1'] }) })
       const [w] = r.workstreams
-      assert.ok(w.merged, 'the workstream did not merge')
-      assert.ok(w.questions.some(q => q.q.startsWith('c1-F1') && q.q.includes(note)), `no question on c1-F1 in ${JSON.stringify(w.questions)}`) }],
+      assert.ok(w.questions.some(q => q.q.startsWith('c1-F1') && q.q.includes(note)), `no question on c1-F1 in ${JSON.stringify(w.questions)}`)
+      assert.ok(!w.merged && w.status === 'blocked' && w.decision?.questions.some(q => q.q.startsWith('c1-F1')), `the escalated workstream was not held (merged ${w.merged}, status ${w.status}, decision ${!!w.decision}): ${JSON.stringify(w.escalations)}`) }],
   ] })
 }
 function premiseHandedOver(c) {

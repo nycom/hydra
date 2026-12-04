@@ -30,6 +30,7 @@ function mock(args, sc = {}) {
     if (L.endsWith(' validate')) return { verdict: 'pass', sections: 's', sha: head[repo], tests: 't', gate: green, findings: [], verified: [], ...own }
     if (/fix r(\d)/.test(L)) { const r = { ...push, sha: SHA(70 + +L.at(-1)), answers: [], ...own }; head[repo] = r.sha; return r }
     if (/recheck r\d/.test(L)) return { verdict: 'pass', sections: 's', sha: head[repo], tests: 't', gate: green, findings: [], verified: [], ...own }
+    if (L.endsWith(' state')) return { featureSha: SHA(4000), workstreams: [], ...own }
     if (L.endsWith(' docs')) return { baseSha: head[repo], sha: '', files: [], prBody: false, ok: true, tests: 't', notes: [], ...own }
     if (L.endsWith(' promote')) return { ok: true, sha: (p.match(/ to ([0-9a-f]{40})\./) || [])[1], notes: [], ...own }
     if (L === 'contracts') return { verdict: 'pass', sections: 's', findings: [], ...own }
@@ -70,6 +71,7 @@ await t('2a the workstream and whole-branch fixers escalate a brief conflict as 
     const p = prompts[L]
     assert(/can only be fixed by breaking another clause of the brief/.test(p) && /the brief contradicts the repo/.test(p), `${L}: names both shapes`)
     assert(/do not pick a side and leave the code/.test(p) && /answer it "escalated"/.test(p) && /default keeping the current behaviour and tests/.test(p), `${L}: escalated + question, default keeps behaviour`)
+    assert(/dropping a mandated call or keeping it in name only\)/.test(p) && /a fix that keeps it in name only breaks that clause/.test(p), `${L}: a name-only call is a broken clause`)
   } })
 
 // H2b. validators send a brief conflict or a reversal of a verified fix to questions, not the fix loop
@@ -92,7 +94,7 @@ await t('2d whole-branch validator and recheck questions reach repos[].questions
   const qv = Q('V says reverse c1-F1?'), qr = Q('R says?'), qf = Q('c1-F1: fixer: the brief clause conflicts'), qw = Q('V-F2: wb fixer: conflict'), qd = Q('delta validator: the brief premise is false')
   const { r } = await go(one, {
     'a review c1': () => ({ findings: [F('c1-F1')] }),
-    'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'escalated', note: 'brief conflict' }], questions: [qf] }),
+    'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'answered', note: 'defensible' }], questions: [qf] }), // an escalation here would hold the merge (5a)
     'a validate c1': () => ({ verified: ['c1-F1'], questions: [qd] }),
     'one validate': () => ({ verdict: 'fail', findings: [F('V-F2')], questions: [qv] }),
     'one fix r1': () => ({ answers: [{ id: 'V-F2', action: 'escalated', note: 'conflict' }], questions: [qw] }),
@@ -101,8 +103,7 @@ await t('2d whole-branch validator and recheck questions reach repos[].questions
   const x = r.repos[0]
   assert(x.verdict === 'pass' && r.workstreams[0].merged, JSON.stringify(x))
   for (const q of [qv, qr, qw]) assert(x.questions.some(y => y.q === q.q), `repo has ${q.q}`)
-  assert.deepEqual(r.questions.map(y => y.q), [`a: ${qf.q}`, `a: ${qd.q}`, ...[qv, qw, qr].map(q => `one: ${q.q}`)])
-  assert.equal(r.workstreams[0].findings.find(e => e.id === 'c1-F1').status, 'open', 'an escalated finding stays the user\'s call') })
+  assert.deepEqual(r.questions.map(y => y.q), [`a: ${qf.q}`, `a: ${qd.q}`, ...[qv, qw, qr].map(q => `one: ${q.q}`)]) })
 const listed = (p, head) => { const m = p.match(new RegExp(`${head} \\([^)]*\\): (\\[[^\\n]*?\\])(?= Already asked|\\n|$)`)); return m && JSON.parse(m[1]) }
 await t('2e the whole-branch validator and recheck see the fixes verified in the cycles: fixed only, never a gate, never an open one', async () => {
   const { prompts } = await go(one, {
@@ -129,13 +130,54 @@ await t('2g delta validators and rechecks accept an escalated brief conflict ins
 // I1. an accepted escalation is never counted fixed, and always reaches the user as a question
 const esc = (id, note = 'only a brief change settles this') => ({ answers: [{ id, action: 'escalated', note }], questions: [] })
 await t('5a workstream: a verified escalation with no fixer question is not fixed and gets a synthesized top-level question', async () => {
-  const { r } = await go(one, { 'a review c1': () => ({ findings: [F('c1-F1', 'critical', 'ledger/owners.py:9')] }), 'a fix c1': () => esc('c1-F1'), 'a validate c1': () => ({ verified: ['c1-F1'] }) })
+  const { r, all } = await go(one, { 'a review c1': () => ({ findings: [F('c1-F1', 'critical', 'ledger/owners.py:9')] }), 'a fix c1': () => esc('c1-F1'), 'a validate c1': () => ({ verified: ['c1-F1'] }) })
   const w = r.workstreams[0]
-  assert(w.merged, 'the default keeps the code, so it merges')
+  assert(!w.merged && w.status === 'blocked' && !all['a merge'], 'a brief conflict holds the merge: the default would ship a head that breaks a clause')
+  assert(w.escalations.some(e => /^brief conflict escalated \(c1-F1\).*NOT merged$/.test(e)), JSON.stringify(w.escalations))
+  assert(w.decision?.questions.length === 1 && w.decision.questions[0].q.startsWith('c1-F1') && /decisions\.a = /.test(w.decision.answer), JSON.stringify(w.decision))
+  assert.equal(r.repos[0].verdict, 'skipped', 'no whole-branch pass on an unmerged workstream')
   assert.equal(w.findingsFixed, 0, 'not counted fixed')
   assert.notEqual(w.findings.find(e => e.id === 'c1-F1').status, 'fixed')
   const q = r.questions.find(x => x.q.startsWith('a: c1-F1'))
   assert(q && /ledger\/owners\.py:9/.test(q.q) && /only a brief change settles this/.test(q.q) && q.options.includes(q.default), JSON.stringify(r.questions)) })
+await t('5a2 (control) a later cycle that settles the escalation lifts the hold and drops its stale question; a validator-only question (S23) merges', async () => {
+  const { r } = await go({ cycles: 2, workstreams: [ws('a')] }, {
+    'a review c1': () => ({ findings: [F('c1-F1'), F('c1-F2')] }),
+    'a fix c1': () => ({ ...esc('c1-F1'), answers: [{ id: 'c1-F1', action: 'escalated', note: 'n' }, { id: 'c1-F2', action: 'fixed', note: 'n' }] }),
+    'a validate c1': () => ({ verified: ['c1-F1'], open: [F('c1-F2')] }), // something else still blocks, so c2 runs
+    'a review c2': () => ({ findings: [F('c1-F1')] }), 'a fix c2': () => ({ answers: [{ id: 'c1-F1', action: 'fixed', note: 'the brief changed' }, { id: 'c1-F2', action: 'fixed', note: 'n' }] }), 'a validate c2': () => ({ verified: ['c1-F1', 'c1-F2'] }),
+  })
+  const w = r.workstreams[0]
+  assert(w.merged && !w.decision, JSON.stringify(w.escalations))
+  assert(!w.questions.some(q => q.q.startsWith('c1-F1')) && !r.questions.some(q => q.q.startsWith('a: c1-F1')), JSON.stringify(r.questions))
+  const p = await go(one, { 'a validate c1': () => ({ questions: [Q('the brief premise is false')] }) })
+  assert(p.r.workstreams[0].merged && p.r.workstreams[0].status === 'done' && !p.r.workstreams[0].decision, 'a premise question keeps the default and merges') })
+await t('5a3 a held escalation with nothing else blocking runs no further cycle', async () => {
+  const { r, all } = await go({ cycles: 3, workstreams: [ws('a')] }, { 'a review c1': () => ({ findings: [F('c1-F1')] }), 'a fix c1': () => esc('c1-F1'), 'a validate c1': () => ({ verified: ['c1-F1'] }) })
+  assert(!all['a review c2'] && !r.workstreams[0].merged && r.workstreams[0].decision, Object.keys(all).join()) })
+await t('5a4 (control) an unverified escalation stays a plain blocker; an escalated minor nobody judged merges', async () => {
+  const u = await go(one, { 'a review c1': () => ({ findings: [F('c1-F1')] }), 'a fix c1': () => esc('c1-F1'), 'a validate c1': () => ({ open: [F('c1-F1')] }) })
+  const w = u.r.workstreams[0]
+  assert(!w.merged && !w.decision && w.escalations.every(e => !/brief conflict/.test(e)), JSON.stringify(w.escalations))
+  const m = await go(one, { 'a review c1': () => ({ findings: [F('c1-F1', 'minor')] }), 'a fix c1': () => esc('c1-F1') })
+  assert(m.r.workstreams[0].merged && !m.r.workstreams[0].decision, JSON.stringify(m.r.workstreams[0].escalations)) })
+// the hold's only exit: the user's answer on a resume
+const held1 = async (sev = 'major') => (await go(one, sev === 'major'
+  ? { 'a review c1': () => ({ findings: [F('c1-F1')] }), 'a fix c1': () => esc('c1-F1'), 'a validate c1': () => ({ verified: ['c1-F1'] }) }
+  : { 'a review c1': () => ({ findings: [F('c1-F0'), F('c1-F1', 'minor')] }), 'a fix c1': () => ({ answers: [{ id: 'c1-F0', action: 'fixed', note: 'n' }, { id: 'c1-F1', action: 'escalated', note: 'n' }] }), 'a validate c1': () => ({ verified: ['c1-F0', 'c1-F1'] }) })).r
+const resumed = (r1, sc) => go({ ...one, resume: 'run-1', carryForward: r1.carryForward, decisions: { a: 'keep the current code and tests' } }, sc)
+await t('5a5 resume with decisions.<id>: the finding returns as p:<id>; a verified answer lifts the hold and merges, a re-escalation holds again', async () => {
+  const r1 = await held1()
+  assert(r1.workstreams[0].decision && r1.carryForward.workstreams.a.findings.find(e => e.id === 'c1-F1')?.status === 'open', JSON.stringify(r1.carryForward.workstreams.a))
+  const lift = await resumed(r1, { 'a fix c1': () => ({ answers: [{ id: 'p:c1-F1', action: 'answered', note: 'the user kept the code' }] }), 'a validate c1': () => ({ verified: ['p:c1-F1'] }) })
+  assert(lift.prompts['a fix c1']?.includes('p:c1-F1') && /keep the current code and tests/.test(lift.prompts['a implement']), 'the fixer gets the finding and the brief the answer')
+  assert(lift.r.workstreams[0].merged && !lift.r.workstreams[0].decision && lift.r.repos[0].verdict === 'pass', JSON.stringify(lift.r.workstreams[0].escalations))
+  const again = await resumed(r1, { 'a fix c1': () => esc('p:c1-F1'), 'a validate c1': () => ({ verified: ['p:c1-F1'] }) })
+  const w = again.r.workstreams[0]
+  assert(!w.merged && w.status === 'blocked' && w.decision.questions.some(q => q.q.startsWith('p:c1-F1')), JSON.stringify(w)) })
+await t('5a6 (control) an escalated minor merges with its question, like any minor', async () => {
+  const r = await held1('minor'), w = r.workstreams[0]
+  assert(w.merged && !w.decision && r.questions.some(q => q.q.startsWith('a: c1-F1')), JSON.stringify(w.escalations)) })
 await t('5b whole-branch: a recheck-verified escalation with no fixer question gets a synthesized repo and top-level question', async () => {
   const { r } = await go(one, { 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1', 'critical')] }), 'one fix r1': () => esc('V-F1'), 'one recheck r1': () => ({ verified: ['V-F1'] }) })
   const x = r.repos[0]
@@ -190,7 +232,8 @@ await t('3a the delta validator and the recheck carry the brief and hold off-bri
   for (const L of ['a validate c1', 'one recheck r1']) {
     const p = prompts[L]
     assert(p.includes(BRIEF), `${L} carries the brief`)
-    assert(/removes a call the brief mandates, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it/.test(p), `${L} rule`)
+    assert(p.includes("A mandated call is kept only when it gets the caller's own inputs unchanged (not re-encoded, wrapped or replaced) and its answer is used as it returns (not decoded, mapped back or overridden)"), `${L}: a name-only call breaks the clause`)
+    assert(/removes a call the brief mandates or keeps it in name only, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it/.test(p), `${L} rule`)
   } })
 
 // H4. the reviewer never claims what the author's notes say
