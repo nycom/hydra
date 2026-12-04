@@ -2,6 +2,11 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.19 (2026-12-04)
+
+- Every step that pushes is told to return its result in a message of its own, after every command's output is back, with the sha `ls-remote` printed. On 0.4.18 an implement agent sent its result beside the push command, before the new sha existed, and returned an all-zero sha; the script discarded it as fabricated and redid the whole step.
+- Each question reaches the user once. Every validator and fixer is shown the questions already open for its workstream or repo ("Already asked of the user, never re-ask"), validators start a question about a finding with its id, and a workstream's or repo's questions keep only the first one that starts with a given id; a question with no leading id is always kept. On 0.4.18 one finding was asked four times in one workstream. The default prompts grew once (prompt-size pin 79235 to 81014).
+
 ## 0.4.18 (2026-12-04)
 
 - `references/results.md` says that a whole-branch `pass` can carry an escalation the recheck accepted: its finding stays `open` in `findings`, leaves `open`, and its question is in `questions`.
