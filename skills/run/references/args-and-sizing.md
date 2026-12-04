@@ -79,25 +79,25 @@ agents on 3-5 min gates. Estimate ×3 when the exit is "no reviewer finds a
 major" on language or heuristic rules.
 
 **Session:** where the coordinator session runs decides what a usage limit or a
-backgrounded session does to the run (Claude Code workflows docs,
+backgrounded session does to the run (the CLI's workflows docs,
 https://code.claude.com/docs/en/workflows, read 2026-12-04; the versions are the
 ones that page gives). Before the Workflow call:
 
-- A run pauses at a claude.ai usage limit and continues after the reset only in
-  an interactive terminal session (Claude Code 2.1.271 or later) or a local
+- A run pauses at a plan usage limit and continues after the reset only in
+  an interactive terminal session (CLI 2.1.271 or later) or a local
   session started in the Desktop Code tab (2.1.319 or later), on a subscription
   without usage-based billing, with `autoContinueAtUsageLimit` on, for a limit
-  that resets within 24 hours, at most twice per run. Anywhere else (`claude -p`,
-  the Agent SDK, a background session, Remote Control, an agent-team teammate,
+  that resets within 24 hours, at most twice per run. Anywhere else (print mode
+  `-p`, the Agent SDK, a background session, Remote Control, an agent-team teammate,
   SSH, WSL, Dispatch, a scheduled task) the agents that hit the limit fail. If
   the session is one of those, or you cannot tell, say so to the user in one
   line before launching. Change no arg for it on your own: a `tokenBudget` is
   the user's choice.
 - Tell the user to keep the session in the foreground while the run is in
   progress: no `/bg`, no `←`, no `Move to background and exit`, no exit. A
-  backgrounded run continues only when Claude relaunches the workflow, the
+  backgrounded run continues only when the workflow is relaunched, the
   agents that were still running start over and spend their tokens again, and a
-  run started from a script file outside `~/.claude/projects/` (the run dir
-  copy usually is) cannot be relaunched in the background session.
+  run started from a script file outside the CLI's per-project folder (the run
+  dir copy usually is) cannot be relaunched in the background session.
 - After either one, read `<skill dir>/references/questions-and-resume.md` before
   re-running: a resumed call rebuilds its state from git.
