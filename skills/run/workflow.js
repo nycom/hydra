@@ -479,7 +479,7 @@ const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x
 // the questions already open, so an agent never re-asks one
 const ASKED = qs => (x => x.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(x)}` : '')([...new Set(qs.map(q => q.q))])
 // keeps the first question about a finding: an incoming one whose leading id (prefixes like p: kept as written) a listed one names is dropped; one with no leading id is always kept
-const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]+\d+)(?![\w-])/)?.[1]; if (!id || !list.some(x => names(x.q, id))) list.push(q) } }
+const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]+\d*)(?![\w-])/)?.[1]; if (!id || !list.some(x => names(x.q, id))) list.push(q) } }
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -794,7 +794,7 @@ ${w.brief}
 ${stuck.map(({ f, t }) => `${f.id}: a prior fixer attempted this ${t.rounds.size} times: ${t.answers.join(' | ')}. Those attempts did not hold: find the root cause rather than repeat them; if no fix can hold, say why in the answer.\n`).join('')}${decisions.length ? `Your earlier reasoning:\n${JSON.stringify(decisions)}\n` : ''}${asked.length ? `Optional questions this workstream raised earlier (it continued on their defaults), still open for the user:\n${JSON.stringify(asked)}\n${SETTLES}\n` : ''}
 Set up: worktree ${w.id}-fix${i}, detached at ${O}/${w.branch} (expected ${prev}; if it moved, an earlier attempt of this step pushed it: continue from it); push back to ${w.branch}.
 Critical and major: fix bugs with a test you ran RED before the fix and green after; answer every kind "question" with a defensible reason or a change; delete what the over-engineering findings say to delete and call what they name instead.
-${ESCALATE}${ASKED(out.questions)}
+${ESCALATE}${ASKED(out.questions.filter(q => !asked.some(a => a.q === q.q)))}
 ${ACC_READ}${STOP_FIX}${RO_TESTS}
 Minor: fix only if it is a one-liner inside your files, otherwise decline with a reason — declining is a valid outcome.
 ${SCOPE_FIX}
@@ -841,7 +841,7 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
         const handed = claimed.filter(f => val.verified.includes(f.id))
         out.handed.push(...handed)
         out.findingsFixed += val.verified.filter(id => !['escalated', 'carried'].includes(fix.answers.find(a => a.id === id)?.action)).length
-        out.questions.push(...askEscalated(found.filter(f => val.verified.includes(f.id)), fix))
+        addQs(out.questions, askEscalated(found.filter(f => val.verified.includes(f.id)), fix))
         addQs(out.questions, val.questions) // after the escalation question, so a validator re-asking it adds nothing
         for (const f of found)
           if (val.verified.includes(f.id)) {
@@ -1295,7 +1295,7 @@ sha = the commit you validated. Ids: D-F1, D-F2, ...`,
       const vOk = v && same(v.sha, o.sha)
       const findings = vOk ? [...v.findings, ...redGate(v, 'D-G')] : [{ id: 'D-X', severity: 'critical', kind: 'docs', where: o.sha, issue: v ? `docs validator saw ${v.sha}, docs pushed ${o.sha}` : died('docs validator', label), evidence: 'the script\'s own check' }]
       if (rs && vOk && v.questions?.length) {
-        rs.questions = [...rs.questions, ...v.questions]
+        addQs(rs.questions, v.questions)
         asked.push(...v.questions.map(q => q.q))
       }
       return { vOk, pass: vOk && v.verdict === 'pass' && !findings.some(blocking), findings, verified: v?.verified || [] }

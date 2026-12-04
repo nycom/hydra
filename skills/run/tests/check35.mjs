@@ -80,11 +80,29 @@ await t('B2a a validator re-asking an escalated finding by its id adds nothing; 
   const { r } = await go(one, {
     'a review c1': () => ({ findings: [F('c1-F1')] }),
     'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'escalated', note: 'brief conflict' }], questions: [Q('c1-F1: the brief clause conflicts, keep it?'), Q('c1-F1: a second wording')] }),
-    'a validate c1': () => ({ verified: ['c1-F1'], questions: [Q('c1-F1: the same conflict, asked again'), Q('Which premise holds?'), Q('v1-F2: another finding'), Q('p:c1-F1: a prefixed id is its own token')] }),
+    'a validate c1': () => ({ verified: ['c1-F1'], questions: [Q('c1-F1: the same conflict, asked again'), Q('Which premise holds?'), Q('v1-F2: another finding'), Q('p:c1-F1: a prefixed id is its own token'), Q('v1-G: the gate is red, flaky?'), Q('v1-G: a gate id has no digit, asked again')] }),
   })
   const w = r.workstreams[0]
-  assert.deepEqual(w.questions.map(q => q.q), ['c1-F1: the brief clause conflicts, keep it?', 'Which premise holds?', 'v1-F2: another finding', 'p:c1-F1: a prefixed id is its own token'], JSON.stringify(w.questions))
+  assert.deepEqual(w.questions.map(q => q.q), ['c1-F1: the brief clause conflicts, keep it?', 'Which premise holds?', 'v1-F2: another finding', 'p:c1-F1: a prefixed id is its own token', 'v1-G: the gate is red, flaky?'], JSON.stringify(w.questions))
   assert.deepEqual(w.decision?.questions.map(q => q.q), ['c1-F1: the brief clause conflicts, keep it?'], 'the held escalation still blocks on its one question') })
+const two = (c1, c2) => go({ cycles: 2, workstreams: [ws('a')] }, {
+  'a review c1': () => ({ findings: [F('c1-F1')] }), ...c1,
+  'a fix c2': () => ({ answers: [{ id: 'c1-F1', action: 'escalated', note: 'still a brief conflict' }] }),
+  'a validate c2': () => ({ verified: ['c1-F1'] }), ...c2,
+})
+const onlyOne = r => { const w = r.workstreams[0], qs = w.questions.map(q => q.q); assert(qs.length === 1 && qs[0].startsWith('c1-F1'), JSON.stringify(qs)); assert.equal(w.decision?.questions.filter(q => q.q.startsWith('c1-F1')).length ?? 0, w.decision ? 1 : 0, JSON.stringify(w.decision?.questions)) }
+await t('B2d a later fixer escalating, without a question, a finding a validator already asked about adds nothing', async () => {
+  const { r } = await two({
+    'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'answered', note: 'defensible' }] }),
+    'a validate c1': () => ({ open: [F('c1-F1')], questions: [Q('c1-F1: the brief and repo disagree, keep?')] }),
+  })
+  onlyOne(r) })
+await t('B2e re-escalated in cycle 2 without a fixer question (it was told never to re-ask) adds nothing', async () => {
+  const { r } = await two({
+    'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'escalated', note: 'brief conflict' }], questions: [Q('c1-F1: keep the clause?')] }),
+    'a validate c1': () => ({ open: [F('c1-F1')] }),
+  })
+  onlyOne(r) })
 await t('B2b whole-branch: the recheck re-asking the fixer\'s escalation adds nothing; repo questions keep the first', async () => {
   const { r } = await go(one, {
     'one validate': () => ({ verdict: 'fail', findings: [F('V-F1'), F('V-F2')], questions: [Q('V-F2: conflict?')] }),
