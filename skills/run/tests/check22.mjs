@@ -112,9 +112,11 @@ await t('B2 SKILL.md: a progress call after every return, enum phases only, the 
 await t('B2b SKILL.md: a progress task names its model beside the unchanged tier words', async () => {
   const i = sk.indexOf('`tier`: `careful` for opus')
   assert(i >= 0, 'tier sentence')
-  const s = sk.slice(i, sk.indexOf('. ', i))
+  const end = sk.indexOf('. ', i)
+  assert(end > i, 'tier sentence ends')
+  const s = sk.slice(i, end).replace(/\s+/g, ' ')
   assert(s.includes('`careful` for opus') && s.includes('`medium` for sonnet'), 'tier words')
-  assert(s.includes('`model`'), 'model named')
+  assert(s.includes('`model`: its model'), 'model named')
 })
 await t('B5 SKILL.md: questions go through AskUserQuestion in the final call and the human checks', async () => {
   const fin = sk.slice(sk.indexOf('## 4. Final call'), sk.indexOf('## 5. Finish'))
