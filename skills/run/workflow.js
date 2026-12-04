@@ -479,7 +479,7 @@ const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x
 // the questions already open, so an agent never re-asks one
 const ASKED = qs => (x => x.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(x)}` : '')([...new Set(qs.map(q => q.q))])
 // keeps the first question about a finding: an incoming one whose leading id (prefixes like p: kept as written) a listed one names is dropped; one with no leading id is always kept
-const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]+\d*)(?![\w-])/)?.[1]; if (!id || !list.some(x => names(x.q, id))) list.push(q) } }
+const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]\d*)(?![\w-])/)?.[1]; if (!id || !list.some(x => names(x.q, id))) list.push(q) } }
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -1085,7 +1085,7 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
 ${JSON.stringify(findings)}
 ${ALSO(findings)}
 ${(x => x.length ? `Handed findings (${x.join(', ')}) are this pass's to fix in any file, pre-existing tests included (never escalated for that), unless a brief or finding names that file by path, directory or glob as not to be edited: escalate that one. A clause that names no path, directory or glob does not bar a handed fix.\n` : '')(handed.filter(h => findings.some(f => f.id === h.id)).map(h => h.id))}${softAsked.length ? `Optional questions the workstreams raised earlier (they continued on the defaults), still open for the user:\n${JSON.stringify(softAsked.map(({ w, ...q }) => q))}\n${SETTLES}\n` : ''}Set up: worktree wb-fix${round}, detached at ${head} (fetch first); push to the side branch ${side}, never to ${r.featureBranch}: it fast-forwards to your fix only after the recheck passes. If ${O}/${side} already exists and contains ${head}, an earlier attempt of this step pushed it: continue from it; if it does not contain ${head}, it is a leftover of an earlier run: delete it first (git push ${O} --delete ${side}).
-Critical and major: resolve every one (red-verified tests for bug fixes; defensible answers to questions; delete what over-engineering findings say to delete and call what they name instead). ${ESCALATE}${ASKED(wbAsked())}${STOP_FIX && ' ' + STOP_FIX.trim()} Minor, including those carried from the workstream cycles: fix only if it is a one-liner, otherwise decline with a reason. ${SCOPE_FIX}
+Critical and major: resolve every one (red-verified tests for bug fixes; defensible answers to questions; delete what over-engineering findings say to delete and call what they name instead). ${ESCALATE}${ASKED(wbAsked().filter(q => !softAsked.some(s => s.q === q.q)))}${STOP_FIX && ' ' + STOP_FIX.trim()} Minor, including those carried from the workstream cycles: fix only if it is a one-liner, otherwise decline with a reason. ${SCOPE_FIX}
 Nothing to change (all answered, declined or escalated): no commit, no push, sha = ${head} (or the ${O}/${side} head if an earlier attempt pushed it), ok = true.
 Never merge a workstream branch: an unmerged workstream is the coordinator's call. If you change the source of a generated file, ${c.regen ? `rerun: ${c.regen}` : 'regenerate it with the repo\'s own script'}.
 ${ACC_READ}${LADDER}
@@ -1126,10 +1126,10 @@ sha = the commit you checked. verdict pass only if nothing critical or major is 
     if (!re) return fail(died(`recheck r${round}`, `${n} recheck r${round}`))
     if (!same(re.sha, fix.sha)) return fail(`recheck r${round} saw ${re.sha}, the fix pushed ${fix.sha}`)
     noteFlaky(r.repo, re)
-    addQs(res.questions, re.questions)
+    addQs(res.questions, askEscalated(findings.filter(f => re.verified.includes(f.id)), fix))
+    addQs(res.questions, re.questions) // after the escalation question, as in the workstream cycle
     Object.assign(res, { verdict: re.verdict, sections: re.sections, tests: re.tests })
     checked = re.sha
-    addQs(res.questions, askEscalated(findings.filter(f => re.verified.includes(f.id)), fix))
     // churn: a new regression blocker in a file the fix was asked to touch; two rounds in a row stop the loop
     const hit = [...new Set(re.findings.filter(f => blocking(f) && f.kind === 'regression' && !findings.some(g => g.id === f.id || g.also?.id === f.id) && asked.has(fileOf(f))).map(fileOf))]
     if (hit.length) res.churn.push({ round, files: hit })
