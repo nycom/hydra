@@ -36,7 +36,8 @@ The top level is in SKILL.md, section 4.
   a whole-branch `pass` can still carry an escalation the recheck accepted: the finding
   stays `open` in `findings` but leaves `open` (it blocks nothing there), and `questions`
   holds its escalation question, so that pass is not the default path until the user answers;
-  a repo question about `<ws>:<id>` is dropped when that workstream already asks about `<id>`;
+  a repo question about `<ws>:<id>` is dropped when that workstream already asks about
+  `<id>` in a question that is not optional (an optional one may be settled later);
   `flaky` = the run-wide flaky registry for that repo; `seams` = the
   whole-branch reviewer's seam inventory, one line per place a workstream's
   changed signature, field, config key, default, enum value or error shape is
