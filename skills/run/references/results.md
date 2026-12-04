@@ -15,7 +15,7 @@ The top level is in SKILL.md, section 4.
   findingsFixed, open, sharedEdits, questions, notes, escalations, tests,
   gateTail, merged, preMergeSha, baseAtMerge, evidence, findings, handed, churn}`, plus `decision` after a block with questions (empty list in `wholeBranch` stage);
   `handed` = the one-line findings handed to the whole-branch pass (fix outside `files[]`);
-  a workstream whose code threw keeps its partial state with status `crashed` and a final `crashed: ...` escalation (`merged` only if its sha is on origin, so `after` dependents still run);
+  a workstream whose code threw keeps its partial state with status `crashed` and a final `crashed: ...` escalation (`merged` only if its sha is on origin, so `after` dependents run only when its merge landed);
   `evidence` maps each workstream validator step (`validate c1`, `validate c1 delta`, …) to the
   commands it says it ran per step; `churn` = `[{cycle, files}]`, one entry per cycle whose
   delta validation returned a new regression-kind blocker in a file that cycle's fixer was

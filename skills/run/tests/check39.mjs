@@ -45,22 +45,28 @@ const edit = { file: 'shared/s.txt', intent: 'register the module' }
 
 // ---- D34. a crashed workstream keeps what it had ----
 const sharing = { cycles: 1, workstreams: [ws('a'), ws('b', { after: ['a'] })], repos: [{ repo: '/r/one', reviewSharedEdits: true }] }
-await t('D34a a crash after the merge landed: merged, status crashed, state kept, the after dependent runs', async () => {
+await t('D34a a crash after the merge landed (its bookkeeping throws): merged, status crashed, state kept, the after dependent runs', async () => {
   const { r, order } = await go(sharing, {
-    'a implement': () => ({ sharedEdits: [edit], questions: [Q('c1-F1: keep the clause?')] }),
+    'a implement': () => ({ sharedEdits: 'x', questions: [Q('c1-F1: keep the clause?')] }),
     'a review c1': () => ({ findings: [F('c1-F1', 'minor')] }),
-    'a shared check m1': boom,
   })
   const a = W(r, 'a'), b = W(r, 'b')
   assert.equal(a.merged, true, JSON.stringify(a))
   assert.equal(a.status, 'crashed')
   assert(a.findings.some(f => f.id === 'c1-F1'), JSON.stringify(a.findings))
   assert.deepEqual(a.questions.map(q => q.q), ['c1-F1: keep the clause?'])
-  assert(/^crashed: .*boom/.test(a.escalations.at(-1)), JSON.stringify(a.escalations))
+  assert(/^crashed: /.test(a.escalations.at(-1)), JSON.stringify(a.escalations))
   for (const k of NOTRUN_KEYS) assert(k in a, `key ${k}`)
   assert(order.includes('b implement'), 'the dependent ran')
   assert(!b.escalations.some(e => /NOT started/.test(e)), JSON.stringify(b.escalations))
   assert(r.carryForward.workstreams.a.findings.some(f => f.id === 'c1-F1'), JSON.stringify(r.carryForward.workstreams.a)) })
+
+await t('D34g a shared-edits validator that throws reads as a death: the unchecked critical stays open and the pass does not pass', async () => {
+  const { r, order } = await go(sharing, { 'a implement': () => ({ sharedEdits: [edit] }), 'a shared check m1': boom })
+  assert.equal(W(r, 'a').merged, true)
+  assert(order.includes('b implement'), 'the dependent ran')
+  assert.notEqual(r.repos[0].verdict, 'pass', JSON.stringify(r.repos[0].verdict))
+  assert(JSON.stringify(r.repos[0]).includes('S-a-m1-X'), JSON.stringify(r.repos[0].findings)) })
 await t('D34b a crash before any merge: merged false, the findings gathered so far are kept and carried', async () => {
   const { r } = await go({ cycles: 1, workstreams: [ws('a')] }, {
     'a implement': () => ({ questions: [Q('c1-F1: keep the clause?')] }),
@@ -99,7 +105,7 @@ await t('D45b (control) kept: a:c1-F1 when a never asked about it, a no-id quest
   assert.deepEqual(none.r.repos[0].questions.map(q => q.q), repoQs.map(q => q.q))
   const { r } = await go(two, { 'b implement': () => ({ questions: [Q('c1-F1: b asks')] }), 'one validate': () => ({ questions: repoQs }) })
   assert.deepEqual(r.repos[0].questions.map(q => q.q), repoQs.map(q => q.q), JSON.stringify(r.repos[0].questions)) })
-await t('D45c a question dropped from the workstream list no longer suppresses a repo question', async () => {
+await t('D45c (control) a question dropped from the workstream list no longer suppresses a repo question', async () => {
   const soft = Q('c1-F1: optional: also flip the stale assertion?')
   const { r } = await go({ cycles: 1, workstreams: [ws('a')] }, {
     'a implement': () => ({ status: 'blocked', ok: true, questions: [soft] }),
@@ -109,6 +115,30 @@ await t('D45c a question dropped from the workstream list no longer suppresses a
   })
   assert.equal(W(r, 'a').questions.length, 0, JSON.stringify(W(r, 'a').questions))
   assert.deepEqual(r.repos[0].questions.map(q => q.q), ['a:c1-F1: the flip is still open?'], JSON.stringify(r.repos[0].questions)) })
+await t('D45d a soft workstream question the whole-branch fix settles later no longer hides the repo question it suppressed', async () => {
+  const soft = Q('c1-F1: optional: also flip the stale assertion?')
+  const { r } = await go({ cycles: 1, workstreams: [ws('a')] }, {
+    'a implement': () => ({ status: 'blocked', ok: true, questions: [soft] }),
+    'one validate': () => ({ verdict: 'fail', findings: [F('V-F1')], questions: [Q('a:c1-F1: which wins?')] }),
+    'one fix r1': () => ({ answers: [{ id: 'V-F1', action: 'fixed', note: 'f' }], settles: ['a:Q1'] }),
+    'one recheck r1': () => ({ verified: ['V-F1'] }),
+  })
+  assert(r.questions.some(q => q.q.includes('a:c1-F1: which wins?')), JSON.stringify(r.questions)) })
+await t('D45e a handed finding the fixer escalates while settling a soft question keeps its escalation question', async () => {
+  const soft = Q('c1-F1: optional: also flip the stale assertion?')
+  const { r } = await go({ cycles: 1, workstreams: [ws('a', { files: ['a/'] })] }, {
+    'a implement': () => ({ status: 'blocked', ok: true, questions: [soft] }),
+    'a review c1': () => ({ findings: [F('c1-F1', 'critical', 'b/old.test.js:3')] }),
+    'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'carried', note: 'outside a/' }] }),
+    'a validate c1': () => ({ verified: ['c1-F1'] }),
+    'one validate': () => ({ verdict: 'fail', findings: [F('V-F1')] }),
+    'one fix r1': () => ({ answers: [{ id: 'V-F1', action: 'fixed', note: 'f' }, { id: 'a:c1-F1', action: 'escalated', note: 'brief conflict' }], settles: ['a:Q1'] }),
+    'one recheck r1': () => ({ verified: ['V-F1', 'a:c1-F1'] }),
+  })
+  assert(r.questions.some(q => q.q.includes('a:c1-F1')), JSON.stringify([r.questions, r.repos[0].findings.map(f=>[f.id,f.status]), r.repos[0].verdict, r.workstreams[0].questions])) })
+await t('D45f a workstream named p keeps another workstream\'s own p:c1-F1 question (p: is the resume prefix there)', async () => {
+  const { r } = await go({ cycles: 1, workstreams: [ws('p'), ws('x')] }, { 'p implement': () => ({ questions: [Q('c1-F1: p asks')] }), 'x implement': () => ({ questions: [Q('p:c1-F1: x asks about a handed one')] }) })
+  assert.deepEqual(W(r, 'x').questions.map(q => q.q), ['p:c1-F1: x asks about a handed one'], JSON.stringify(W(r, 'x').questions)) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('crashed-workstream state and cross-list ask-once checks ok')

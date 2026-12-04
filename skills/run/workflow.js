@@ -481,7 +481,7 @@ const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x
 const ASKED = qs => (x => x.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(x)}` : '')([...new Set(qs.map(q => q.q))])
 // keeps the first question about a finding: an incoming one whose leading id (prefixes like p: kept as written) a listed one names is dropped; one with no leading id is always kept
 // an id <ws>:<rest> of a workstream of this run is also dropped when that workstream's live questions already name <rest>
-const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]\d*)(?![\w-])/)?.[1]; const at = id?.indexOf(':'); if (!id || !(list.some(x => names(x.q, id)) || (at > 0 && byId[id.slice(0, at)] && (wsOut[id.slice(0, at)]?.questions || []).some(x => names(x.q, id.slice(at + 1)))))) list.push(q) } }
+const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]\d*)(?![\w-])/)?.[1]; const at = id?.indexOf(':'); if (!id || !(list.some(x => names(x.q, id)) || (at > 0 && byId[id.slice(0, at)] && !Object.values(wsOut).some(o => o.questions === list) && (wsOut[id.slice(0, at)]?.questions || []).some(x => !(softOf[id.slice(0, at)] || []).includes(x) && names(x.q, id.slice(at + 1)))))) list.push(q) } }
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -560,7 +560,7 @@ ${GREEN(c.knownRed, w.repo)} ${FLAKY}
 ${RO(w.repo, `shared-${w.id}`)}
 ${SEV}
 sha = the commit you validated. Ids: ${S}-F1, ${S}-F2, ...`,
-    { label, phase: 'Merge', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: VERDICT, gated: true })
+    { label, phase: 'Merge', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: VERDICT, gated: true }).catch(() => null) // a throw reads as a death: the unchecked critical below
   const fs = v && same(v.sha, m.sha) ? [...v.findings, ...redGate(v, `${S}-G`)] : [{ id: `${S}-X`, severity: 'critical', kind: 'regression', where: `shared edits of ${w.id}`, issue: `${range} is unchecked: ${v ? `the shared-edits validator saw ${v.sha}, the merge pushed ${m.sha}` : died('shared-edits validator', label)}`, evidence: 'the script\'s own check' }]
   if (v) noteFlaky(w.repo, v)
   ;(sharedFound[w.repo] ||= []).push(...fs)
