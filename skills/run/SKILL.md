@@ -11,7 +11,7 @@ workflow pays off at 2+ workstreams or anything that needs review cycles.
 
 Coordinator = this session: decompose, set up, brief, call the workflow,
 make the final call. Subagents write code; the coordinator never does.
-`workflow.js` (next to this file; `<skill dir>` below is this skill's base directory, printed when the skill loads) encodes everything mechanical: worktrees, gates,
+`workflow.js` (next to this file; `<skill dir>` below is this skill's base directory) encodes everything mechanical: worktrees, gates,
 push + `ls-remote` verification, SHA pinning between stages, review/fix/validate
 cycles, merges, shared-file edits, whole-branch review, contract check, docs sync.
 Every step runs as a typed agent: authors, fixers, merge, promote and docs as
@@ -34,7 +34,7 @@ at all: stop and say so, the script would die on its first agent. The shipped ag
 inherit your model, so name a model on every spawn of your own (a fix-up: the
 workstream's).
 
-The ladder governs the run (the ponytail plugin, if installed, states the same rules): the plan is authored ladder-first (reuse > stdlib >
+The ladder governs the run: the plan is authored ladder-first (reuse > stdlib >
 native > one line > minimum code; no speculative tasks); every review cycle hunts
 over-engineering as hard as bugs.
 
@@ -271,8 +271,7 @@ another id plus a word is matched by the longest title. A rejected merge is
 ticked at once, and only a newer savvy-progress takes the tick back when that
 workstream's fix starts (an older one never lowers `done`, and a newer one leaves
 the tick when the workstream stops there), so the bar can read one high until that workstream
-merges: never lower `done` to correct it. Call `progress` after every Workflow return
-(the first call, each resume, each `stage: "wholeBranch"` re-run): `done` =
+merges: never lower `done` to correct it. Call `progress` after every Workflow return: `done` =
 workstreams with `merged: true` so far. Phase: `"delegate"` while a workstream
 is unmerged or a `humanCheck` or block decision is pending, `phase: "review"` while
 fix-ups and `wholeBranch` re-runs remain, `phase: "close"` on the final return; only
@@ -280,14 +279,13 @@ the enum plan | design | delegate | review | close. Send `finished: true` once,
 after the last return, when nothing is left to re-run, even if the panel
 finished itself (it never does with a dropped or unmerged workstream). A
 dropped workstream: lower `total` by the dropped count and leave it out of
-`tasks`; never lower `done`. The workflow's own progress tree shows per-agent
-detail.
+`tasks`; never lower `done`.
 
 ## 4. Final call (coordinator)
 
 The workflow returns:
 
-- top level: `{stage, budget, cycles, maxCycles, questions, dropped, workstreams, repos, drift, crossRepo, otherDocs}`, plus `humanCheck` only when the run paused for one (see Human checks in `<skill dir>/references/questions-and-resume.md`), and `carryForward` on every full-stage result: pass it back verbatim on any resume of it;
+- top level: `{stage, budget, cycles, maxCycles, questions, dropped, workstreams, repos, drift, crossRepo, otherDocs}`, plus `humanCheck` only when the run paused for one (see Human checks in `<skill dir>/references/questions-and-resume.md`), and `carryForward` on every full-stage result: pass it back verbatim on any resume of it; after every return that carries it, write `{"runId": "<its run id>", "carryForward": <it>}` to `<run dir>/state.json` and read it back when a resume or a `wholeBranch` re-run needs a result no longer in context (`runId` fills `resumeFromRunId` and `resume`);
   `questions` collects every question of the run: first one entry when `crossRepo` has an open critical or major,
   whatever its verdict says (contracts have no fix loop, so it carries the contract
   check's recipe, its `sections`, else the findings' issues, and the user decides),
@@ -330,7 +328,7 @@ says NOT merged; unpromoted side branches). Then:
   validated and docs-synced:** re-run the workflow with `stage: "wholeBranch"`
   (same args; keep every repo of a run of two or more repos, so the contract check runs;
   `carryForward` = the last full-stage result's `carryForward`, so the docs step keeps the merges'
-  shared edits as limits; that run reads only its `workstreams[].sharedEdits`). After an
+  shared edits as limits). After an
   unpromoted failure, the fix-up implementer continues from the side branch the
   `escalations` name (`<featureBranch>--wbfix<n>` or `<featureBranch>--docs`) and
   pushes to the feature branch before that re-run; afterwards delete the stale

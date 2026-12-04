@@ -1,0 +1,65 @@
+// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file.
+// Every scenario fails against the 0.4.20 script except the ones marked (control).
+import { Run } from './run.mjs'
+import assert from 'node:assert'
+import { core, refs } from './skill-text.mjs'
+const SHA = n => (n + '').padStart(40, 'a')
+const parallel = fs => Promise.all(fs.map(f => f().catch(() => null)))
+const free = { total: null, spent: () => 0, remaining: () => Infinity }
+const green = { green: true, summary: '12 passed', command: 'npm test', flaky: [] }
+const push = { status: 'done', ok: true, tests: 't', gateTail: 'OK\ngate exit=0', sharedEdits: [], decisions: [], questions: [], notes: [] }
+const F = (id, where = 'a/x.py:3', severity = 'major', kind = 'bug') => ({ id, severity, kind, where, issue: `issue ${id}`, evidence: 'test t1 red' })
+const ROW = { file: 'README.md', intent: 'add the row | `a(x)` | Returns x. | after the b row; nothing else changes' }
+const Q = q => ({ q, options: ['keep the row', 'extend the row'], default: 'keep the row' })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
+const BASE = SHA(500), DOC = SHA(900), FIX = SHA(901)
+// sc[label](prompt, k) overrides a step's k-th attempt; null = the agent died
+const go = async (args, sc = {}, per = 0) => {
+  const logs = []
+  const prompts = {}, all = {}, opts = {}, order = [], head = {}
+  let tip = BASE, n = 0, spent = 0
+  const agent = async (p, o) => {
+    const L = o.label.replace(/ attempt \d$/, ''), id = L.split(' ')[0]
+    prompts[L] = p; (all[L] ||= []).push(p); opts[o.label] = o; order.push(o.label); spent += per
+    const own = sc[L]?.(p, all[L].length)
+    if (own === null) return null
+    if (L.startsWith('health ')) return { ok: true, notes: 'git version 2', ...own }
+    if (L.endsWith(' state')) return { featureSha: tip, workstreams: [], ...own }
+    if (L.endsWith(' implement') || / fix c\d$/.test(L)) { const r = { ...push, sha: SHA(200 + ++n), answers: [], ...own }; head[id] = r.sha; return r }
+    if (/ review c\d$/.test(L)) return { headSha: head[id], findings: [], ...own }
+    if (/ validate c\d$/.test(L)) return { headSha: head[id], gate: green, evidence: 'e', verified: [], open: [], questions: [], ...own }
+    if (L.endsWith(' merge')) return { ...push, sha: tip, preMergeSha: SHA(40), baseAtMerge: SHA(41), ...own }
+    if (/ fix r\d$/.test(L)) { const r = { ...push, sha: SHA(700 + ++n), answers: [], ...own }; tip = r.sha; return r }
+    if (L.endsWith(' docs')) return { baseSha: tip, sha: DOC, files: ['README.md'], prBody: false, ok: true, tests: 't', notes: [], ...own }
+    if (L.endsWith(' docs validate')) return { verdict: 'pass', sections: 's', sha: DOC, tests: 't', gate: green, findings: [], ...own }
+    if (L.endsWith(' docs fix')) return { baseSha: DOC, sha: FIX, files: ['README.md'], prBody: false, ok: true, tests: 't', notes: [], ...own }
+    if (L.endsWith(' docs revalidate')) return { verdict: 'pass', sections: 's', sha: FIX, tests: 't', gate: green, findings: [], ...own }
+    if (L.endsWith(' review')) return { headSha: tip, findings: [], seams: 'none', ...own }
+    if (/ (validate|recheck r\d)$/.test(L)) return { verdict: 'pass', sections: 's', sha: tip, tests: 't', gate: green, findings: [], verified: [], questions: [], ...own }
+    if (L.endsWith(' promote')) return { ok: true, sha: (p.match(/ to ([0-9a-f]{40})\./) || [])[1], notes: [], ...own }
+    throw new Error('unmocked ' + L)
+  }
+  let timer
+  const hung = new Promise((_, no) => { timer = setTimeout(() => no(new Error('the run hung')), 2000) })
+  const r = await Promise.race([Run(args, agent, parallel, m => logs.push(String(m)), { ...free, spent: () => spent }), hung]).finally(() => clearTimeout(timer))
+  return { logs, r, one: r.repos[0], a: r.workstreams[0], prompts, all, opts, order, ran: L => order.filter(l => l.replace(/ attempt \d$/, '') === L) }
+}
+const fails = []
+const t = async (name, fn) => { try { await fn() } catch (e) { fails.push(`${name}: ${e.message.split('\n').slice(0, 8).join(' ')}`) } }
+const ONE = { cycles: 1, workstreams: [ws('a')] }
+
+// ---- D1 coordinator state file ----
+await t('D1.1 SKILL.md has the coordinator write carryForward to <run dir>/state.json after every return', () => {
+  assert(core.includes('<run dir>/state.json'), 'state.json named')
+  assert(/after every return that carries it[^]{0,300}state\.json/.test(core), 'written after every return')
+  assert(refs['questions-and-resume.md'].includes('<run dir>/state.json'), 'reference names the file') })
+await t('D1.2 a resume without carryForward logs where to take it from', async () => {
+  const { logs } = await go({ ...ONE, resume: 'wf_x' })
+  assert(logs.some(l => l.includes('without carryForward') && l.includes('state.json')), logs.join('|')) })
+await t('D1.3 (control) a 0.4.20-shaped carryForward still loads and runs', async () => {
+  const carryForward = { call: 1, workstreams: { a: { handed: [], open: [], findings: [] } }, repos: { '/r/one': { shared: [], passed: null } } }
+  const { logs, r } = await go({ ...ONE, resume: 'wf_x', carryForward })
+  assert(r && !logs.some(l => l.includes('without carryForward'))) })
+
+if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
+console.log('coordinator state file checks ok')
