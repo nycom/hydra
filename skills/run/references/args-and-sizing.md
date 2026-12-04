@@ -79,9 +79,9 @@ agents on 3-5 min gates. Estimate ×3 when the exit is "no reviewer finds a
 major" on language or heuristic rules.
 
 **Session:** where the coordinator session runs decides what a usage limit or a
-backgrounded session does to the run (the CLI's workflows docs,
-https://code.claude.com/docs/en/workflows, read 2026-12-04; the versions are the
-ones that page gives). Before the Workflow call:
+backgrounded session does to the run (the CLI's own docs, the "Workflows"
+page, read 2026-12-04; the versions are the ones that page gives). Before the
+Workflow call:
 
 - A run pauses at a plan usage limit and continues after the reset only in
   an interactive terminal session (CLI 2.1.271 or later) or a local
