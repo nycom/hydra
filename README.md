@@ -26,8 +26,6 @@ One run per scenario unless its cell counts trials (k of n), on a small fixture;
 Interactive report: [evals/report.html](evals/report.html), open locally (GitHub shows source).
 <!-- eval:end -->
 
-Nine of the eleven scenarios above last ran on 0.3.9 to 0.4.4; only S22 (0.4.17) and S23 (0.4.15) ran later, besides the shipped-agent and replay runs below. By the re-run table in [evals/README.md](evals/README.md#what-to-re-run-after-a-change), 0.4.10 (gate wrapper and gate step) owes S17-seeded, S20 (with S16) and the unscored S26 trial; 0.4.11 (fix prompts and the map of fix hunks) owes S15-seeded, S17-seeded, S19, S20, S21 and S27; 0.4.14 (review lens and fix prompts) owes S15-seeded, S15-control, S17-seeded, S17-control, S19, S21, S27 and S28. 0.4.16 changes the gate wrapper (S17-seeded, S20, S26), the contract result (S15-seeded, S15-control, S27) and the whole-branch fix prompt (S21, S15-seeded, S17-seeded, S19). 0.4.17 (the mandated-call text in the fix prompts, the fix validators and the whole-branch recheck) owes S15-seeded, S15-control, S17-seeded, S19, S20, S21, S23, S27 and S28; S22 ran on it, and so did the second S23 trial recorded under 0.4.15.
-
 These results were measured with the author's own agents. The shipped agents ran three of these scenarios on 0.4.6, kept apart in `evals/runs-shipped/`: S16 pass, S17-seeded pass (recall 4/4, 0 false positives), S20 pass (all 3 criteria hold). One run per scenario, not a trend.
 
 Five replays of the S17-seeded cycle-1 review on 0.4.9 (that one step, as the shipped reviewer at its default effort, medium, on rebuilt heads) are in `evals/replays/`: 5 of 5 trials pass, recall mean 100%, min 100%. They are not scenario runs and count in no score above.
@@ -138,6 +136,15 @@ Each row is one run, from its file in `evals/runs/` or `evals/runs-shipped/`. Th
 (cd skills/run/tests && for f in check*.mjs; do node $f ../workflow.js || exit 1; done)
 node skills/run/tests/run-cmd.test.mjs
 python3 skills/run/stale_sweep.py --self-test
+bash skills/run/tests/fixture/build.test.sh
+node evals/score.test.mjs
+node evals/preflight.test.mjs
+```
+
+`skills/run/tests/check19.mjs` pins the total prompt size of a default run, and `check38.mjs` pins a sha256 of every prompt, label, phase, agent type, model, effort and schema in four canonical runs (`skills/run/tests/prompt-golden.json`). After an intended prompt change, review the keys check38 lists, then regenerate the manifest:
+
+```
+(cd skills/run/tests && node check38.mjs ../workflow.js --update)
 ```
 
 The eval report has its own check, which fails when `evals/report.html`, the README eval block, `evals/report.sha256` or a PNG under `evals/png/` is stale against `evals/runs/`. After changing a run file or `evals/report.mjs`, refresh them (and the PNGs) with the snapshot step, which needs Google Chrome:
