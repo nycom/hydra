@@ -1,4 +1,4 @@
-// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings; D20 the merge subject takes commitPrefix; D25 pins do not call an unread tip 'nothing merged'.
+// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings; D20 the merge subject takes commitPrefix; D25 pins do not call an unread tip 'nothing merged'; D8 the questions doc pushes a pending question to the phone.
 // Every scenario fails against the 0.4.20 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
@@ -120,6 +120,15 @@ await t('D25.2 (control) a repo where nothing merged still says nothing merged',
 await t('D25.3 (control) a set sha is pinned as before', async () => {
   const { prompts } = await go(DRIFT)
   assert(/\/r\/one @ f = [0-9a-f]{40} /.test(prompts.drift), prompts.drift) })
+
+// ---- D8 phone push on a pause or block ----
+await t('D8.1 the questions doc names PushNotification, keeps AskUserQuestion, mentions Remote Control', async () => {
+  const q = refs['questions-and-resume.md']
+  assert(q.includes('PushNotification'), 'PushNotification named')
+  assert(/AskUserQuestion[^.]*(stays|still)[^.]*answer|answer[^.]*AskUserQuestion/i.test(q.slice(q.indexOf('PushNotification') - 400, q.indexOf('PushNotification') + 900)), 'AskUserQuestion stays the answer path')
+  assert(q.includes('Remote Control'), 'Remote Control mentioned') })
+await t('D8.2 (control) SKILL.md does not mention PushNotification', async () => {
+  assert(!core.includes('PushNotification')) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('0.4.21 checks ok')

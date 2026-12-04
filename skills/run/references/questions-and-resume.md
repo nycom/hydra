@@ -43,6 +43,14 @@ Read before asking the user about a paused or blocked run, and before any
 
 ## Pauses and blocks
 
+**Away from the machine:** when a return pauses for a human check or carries a blocked
+workstream's `decision`, and the session has the `PushNotification` tool, send one push
+holding only a one-line summary you write of what waits on the user (the `check`, or the
+question's `q`; no ids, shas, paths, branch names or secrets), then ask through
+AskUserQuestion as usual; the user may answer from the phone through Remote Control.
+AskUserQuestion stays the answer path: the push is never an answer or an approval, and goes
+once per return, not per question.
+
 **Human checks** (`workstreams[].humanCheck`): a check never holds a merge. Ask each through AskUserQuestion. If the `progress` tool's schema has `blocked`, set it to the pending question while you wait on the user outside AskUserQuestion (a by-eye check), and send the next call without it.
 Every workstream of the repo merges; then the repo's whole-branch pass does not
 run (`verdict: "paused"`) while any of its checks is unanswered, and contracts
