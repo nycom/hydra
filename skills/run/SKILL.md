@@ -262,10 +262,11 @@ A gate must not pipe into `head`, `grep -q` or any
 reader that exits early: the writer gets SIGPIPE (exit 141) and the gate reads red;
 use `tail`, or redirect to a file. The script rejects the first two.
 
-**Progress panel** (when `mcp__savvy-progress__*` exists; skip silently
-otherwise). Before the first Workflow call: `progress` with `title`, `total` =
+**Progress panel** (if `mcp__savvy-progress__*` exists; else skip silently).
+Before the first Workflow call: `progress` with `title`, `total` =
 workstreams, `phase: "delegate"`, one task per workstream, its `title` the
-workstream id verbatim (`tier`: `careful` for opus, `medium` for sonnet). Never
+workstream id verbatim (`tier`: `careful` for opus, `medium` for sonnet; its
+`model`). Never
 name a workstream exactly like its repo directory or `health`; an id that is
 another id plus a word is matched by the longest title. A rejected merge is
 ticked at once, and only a newer savvy-progress takes the tick back when that
