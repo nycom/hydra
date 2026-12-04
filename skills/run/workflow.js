@@ -71,7 +71,7 @@ for (const [id, a] of Object.entries(DECIDE)) {
   if (!(typeof a === 'string' && a.trim())) throw new Error(`decisions.${id}: the user's answer to that workstream's blocked question, in words`)
 }
 // the answer joins the brief, so every agent of that workstream reads it and the test guard accepts the edit it authorises
-for (const w of W) if (DECIDE[w.id]) w.brief += `\n\nThe user's answer to this workstream's earlier blocked question (binding; a pre-existing test edit it authorises is named by this brief, so it is not a finding; the author lists each such edit in notes as "authorised test edit: <path>"): ${DECIDE[w.id]}`
+for (const w of W) if (DECIDE[w.id]) w.brief += `\n\nThe user's answer to this workstream's earlier blocked question (binding; a pre-existing test edit it authorises is named by this brief, so it is not a finding, but only in the kind it authorises: a rename, delete or skip only when the answer itself says so; any other test edit it authorises is \`values\` (a test's inputs or expected values), and a rename, delete or skip it does not say stays critical under the test guard; the author lists each such edit in notes as "authorised test edit: <path> (<kind>)", kind \`values\`, \`rename\`, \`delete\` or \`skip\`): ${DECIDE[w.id]}`
 if (new Set(W.map(w => w.repo + ' ' + w.branch)).size !== W.length) throw new Error('workstream branches must be unique per repo')
 if (A.cycles != null && !(Number.isInteger(A.cycles) && A.cycles >= 1)) throw new Error('cycles must be a positive integer or null')
 if (A.stopRule != null && !(typeof A.stopRule === 'string' && A.stopRule.trim())) throw new Error('stopRule must be a non-empty string naming the wrong actions that block, e.g. "wrong output for a listed case, lost user data, a crash"')
@@ -742,7 +742,8 @@ ${w.quickGate ? `Probes: to confirm a suspicion by running code, use the quick g
 New finding ids: c${i}-F1, c${i}-F2, ...`,
         { label: `${tag} review c${i}`, phase: 'Review cycles', agentType: TYPE.reviewer, model: w.reviewModel, schema: FINDINGS })
       if (!rev) return stop(died(`review c${i}`, `${tag} review c${i}`))
-      if (!same(rev.headSha, out.sha)) return stop(`review c${i} saw ${rev.headSha}, the author pushed ${out.sha}`)
+      // a discarded review's findings still count: a resume re-checks them
+      if (!same(rev.headSha, out.sha)) { track(book, 'review', rev.findings); return stop(`review c${i} saw ${rev.headSha}, the author pushed ${out.sha}`) }
       out.cyclesRun = i
       track(book, 'review', rev.findings)
       // Clean needs both: nothing blocking in this review AND nothing blocking left by the last validation.
@@ -920,7 +921,7 @@ Set up: worktree merge-${w.id}, detached at ${O}/${w.featureBranch} (fetch first
 1. git ls-remote ${O} refs/heads/${w.branch} must equal ${out.validatedSha}, the validated head, or descend from it only through commits already on ${O}/${w.featureBranch} (the run's own integration-fix or shared-files commits: git log --oneline ${out.validatedSha}..<that head> --not ${O}/${w.featureBranch} prints nothing); otherwise ok=false, status "failed".
 If ${out.validatedSha} is already an ancestor of ${O}/${w.featureBranch} (git merge-base --is-ancestor), it is merged, never a failure ("Already up to date"): skip steps 2 and 3, apply in step 4 only the edits the branch does not carry yet, and return status "done", ok = true, alreadyMerged = true, sha = the ${w.featureBranch} head you leave (pushed or unchanged).
 2. ${backstop.length ? `Backstop: ${backstop.join(' and ')} must each print nothing. Otherwise ok=false, status "failed", the offending paths in notes.` : 'No backstop paths for this repo.'}
-3. git merge --no-ff ${out.validatedSha} -m "Merge ${w.branch} into ${w.featureBranch}". On conflict: git merge --abort, remove the worktree, ok=false, status "failed", the conflicting files in notes.
+3. git merge --no-ff ${out.validatedSha} -m "${c.commitPrefix}Merge ${w.branch} into ${w.featureBranch}". On conflict: git merge --abort, remove the worktree, ok=false, status "failed", the conflicting files in notes.
 4. ${out.sharedEdits.length ? `Apply these shared-file edits on top of the merge, keeping what earlier merges put in those files${out.merged ? ' (this workstream merged before: skip an edit the branch already carries)' : ''} (a generated file is regenerated with the repo's own tooling, never hand-merged); one commit "${c.commitPrefix}Update shared files for ${w.id}":\n${JSON.stringify(out.sharedEdits)}` : 'No shared-file edits.'}
 5. ${c.regen ? `Regenerate generated files: ${c.regen}\nCommit any change as "${c.commitPrefix}Regenerate generated files".` : 'No regen recipe for this repo.'}
 ${GATE(w.gate, c.knownRed, w.repo)}
@@ -1191,7 +1192,7 @@ const featureShaOf = {} // repo -> its feature-branch head when the probe read i
 // FNV-1a: a short, stable fingerprint; the script has no crypto
 const digest = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return (h >>> 0).toString(16).padStart(8, '0') }
 if (A.resume && STAGE !== 'wholeBranch') {
-  if (!A.carryForward) log(`resume of ${A.resume} without carryForward: ledgers, handed and shared-edits findings and passed whole-branch passes of the resumed run are not restored`)
+  if (!A.carryForward) log(`resume of ${A.resume} without carryForward: ledgers, handed and shared-edits findings and passed whole-branch passes of the resumed run are not restored; pass it from <run dir>/state.json`)
   const inputs = digest(JSON.stringify([HUMAN, DECIDE, CF]))
   const states = await parallel(REPOS.map(r => () => step(
     `Resume of run ${A.resume}, call ${CALL} (inputs ${inputs}): read the git state of ${r.repo}; change nothing. git -C ${r.repo} fetch ${O}; featureSha = git -C ${r.repo} rev-parse ${O}/${r.featureBranch}. For each workstream branch below: head = git -C ${r.repo} rev-parse ${O}/<branch> (empty if the branch does not exist on ${O}); merged = true only if head is non-empty and git -C ${r.repo} merge-base --is-ancestor <head> ${O}/${r.featureBranch} succeeds.
@@ -1226,7 +1227,7 @@ const dropped = wsResults.filter(w => w.dropped).map(w => w.id)
 const skipped = new Set(repoResults.filter(r => r.verdict === 'skipped').map(r => r.repo))
 const shipped = skipped.size < REPOS.length
 const paused = repoResults.some(r => r.verdict === 'paused' || r.verdict === 'incomplete') // contracts, docs and the drift audit wait for the user's human check, or for every planned workstream
-const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || 'nothing merged'} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE
+const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || (wsResults.some(w => w.merged && byId[w.id].repo === r.repo) ? `not read: the whole-branch pass ended early; read ${O}/${r.featureBranch}` : 'nothing merged')} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE
 const driftWanted = !!A.decisionLog && shipped && !paused
 const driftShort = driftWanted && short('drift audit') // short last: it records a stop only when the audit would run
 const driftRan = driftWanted && !driftShort

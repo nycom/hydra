@@ -114,12 +114,12 @@ await t('C1.6 the whole-branch fixer lists changed files; its notes reach the re
   assert(r.repos[0].notes.includes('changed: a/x.py'), JSON.stringify(r.repos[0].notes)) })
 
 // ---- FB commit prefix ----
-await t('FB commitPrefix goes on the merge step\'s fixed subjects only', async () => {
+await t('FB commitPrefix goes on the merge step\'s subjects', async () => {
   const sc = { 'a implement': () => ({ sharedEdits: [{ file: 'README.md', intent: 'x' }] }) }
   const args = pre => ({ cycles: 1, workstreams: [ws('a')], repos: [{ repo: '/r/one', regen: 'make gen', ...(pre !== undefined && { commitPrefix: pre }) }] })
   const on = await go(args('chore: '), sc), off = await go(args(), sc)
   assert(on.prompts['a merge'].includes('"chore: Update shared files for a"') && on.prompts['a merge'].includes('"chore: Regenerate generated files"'), on.prompts['a merge'])
-  assert(on.prompts['a merge'].includes('-m "Merge f--a into f"'))
+  assert(on.prompts['a merge'].includes('-m "chore: Merge f--a into f"'))
   assert(off.prompts['a merge'].includes('"Update shared files for a"') && off.prompts['a merge'].includes('"Regenerate generated files"') && !off.prompts['a merge'].includes('chore:'))
   for (const bad of ['a"b', 'a\nb', '']) await rejects(args(bad), /commitPrefix/)
   assert(!(await go(args(null), sc)).prompts['a merge'].includes('null')) })
