@@ -1,4 +1,4 @@
-// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file.
+// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind.
 // Every scenario fails against the 0.4.20 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
@@ -61,5 +61,22 @@ await t('D1.3 (control) a 0.4.20-shaped carryForward still loads and runs', asyn
   const { logs, r } = await go({ ...ONE, resume: 'wf_x', carryForward })
   assert(r && !logs.some(l => l.includes('without carryForward'))) })
 
+// ---- D2 authorised test edit names its kind ----
+const dargs = d => ({ cycles: 1, resume: 'run-4', workstreams: [ws('a')], ...(d && { decisions: d }) })
+const dstate = { 'a state': () => ({ workstreams: [{ id: 'a', head: SHA(200), merged: false }] }) }
+await t('D2.1 a decisions re-run names the kinds and makes an edit that names no kind a values edit', async () => {
+  const { prompts } = await go(dargs({ a: 'edit the test to half up' }), dstate)
+  for (const L of ['a implement', 'a review c1', 'a validate c1']) {
+    const p = prompts[L]
+    assert(p.includes('authorised test edit: <path> (<kind>)'), L + ' kind format')
+    assert(/`values`/.test(p) && /`rename`/.test(p) && /`delete`/.test(p) && /`skip`/.test(p), L + ' four kinds')
+    // an answer that names no kind (the S20 answer) is a values edit: a rename, delete or skip needs the answer to say so
+    assert(/rename, delete or skip only when the answer itself says so/.test(p) && /any other test edit it authorises is `values`/.test(p), L + ' values by default') } })
+await t('D2.2 (control) a run without decisions carries none of it', async () => {
+  const { all } = await go(ONE)
+  for (const [L, ps] of Object.entries(all)) for (const p of ps) assert(!/authorised test edit|only when the answer itself says so/.test(p), L) })
+await t('D2.3 the decisions row in questions-and-resume.md names the kinds', () => {
+  assert(/authorised test edit: <path> \(<kind>\)/.test(refs['questions-and-resume.md']) && /only when the answer itself says so/.test(refs['questions-and-resume.md']) && /`skip`/.test(refs['questions-and-resume.md'])) })
+
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
-console.log('coordinator state file checks ok')
+console.log('0.4.21 checks ok')

@@ -71,7 +71,7 @@ for (const [id, a] of Object.entries(DECIDE)) {
   if (!(typeof a === 'string' && a.trim())) throw new Error(`decisions.${id}: the user's answer to that workstream's blocked question, in words`)
 }
 // the answer joins the brief, so every agent of that workstream reads it and the test guard accepts the edit it authorises
-for (const w of W) if (DECIDE[w.id]) w.brief += `\n\nThe user's answer to this workstream's earlier blocked question (binding; a pre-existing test edit it authorises is named by this brief, so it is not a finding; the author lists each such edit in notes as "authorised test edit: <path>"): ${DECIDE[w.id]}`
+for (const w of W) if (DECIDE[w.id]) w.brief += `\n\nThe user's answer to this workstream's earlier blocked question (binding; a pre-existing test edit it authorises is named by this brief, so it is not a finding, but only in the kind it authorises: a rename, delete or skip only when the answer itself says so; any other test edit it authorises is \`values\` (a test's inputs or expected values), and a rename, delete or skip it does not say stays critical under the test guard; the author lists each such edit in notes as "authorised test edit: <path> (<kind>)", kind \`values\`, \`rename\`, \`delete\` or \`skip\`): ${DECIDE[w.id]}`
 if (new Set(W.map(w => w.repo + ' ' + w.branch)).size !== W.length) throw new Error('workstream branches must be unique per repo')
 if (A.cycles != null && !(Number.isInteger(A.cycles) && A.cycles >= 1)) throw new Error('cycles must be a positive integer or null')
 if (A.stopRule != null && !(typeof A.stopRule === 'string' && A.stopRule.trim())) throw new Error('stopRule must be a non-empty string naming the wrong actions that block, e.g. "wrong output for a listed case, lost user data, a crash"')
