@@ -590,10 +590,11 @@ const head5 = readmeBlock([liveRun({ ...offBrief, id: 'o17' })]).split('\n')[3]
 const head6 = readmeBlock([liveRun(fail21), liveRun({ ...flow18, id: 'p18' })]).split('\n')[3]
 assert.ok(head6.includes(`S18 ${flow18.hydraVersion} pass (all 4 criteria hold)`) && head6.includes(`S21 ${flow18.hydraVersion} fail (failed: wholeBranchFixed)`), head6)
 // the block opens with the combined score: newest scored run per scenario, void runs skipped
-assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17' }), liveRun({ ...seeded17, id: 's17', verdict: 'pass' })]).split('\n')[1], `**Combined score:** 38/100 as of ${seeded.hydraVersion} (2 of 2 scenarios)`)
-// "as of" names the newest version among the scored runs it averages, so a score measured on an older version says so
-assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17' }), liveRun({ ...seeded17, id: 's17', verdict: 'pass', hydraVersion: '9.0.1' })]).split('\n')[1], '**Combined score:** 38/100 as of 9.0.1 (2 of 2 scenarios)')
-assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17' }), liveRun({ ...voidCtrl, hydraVersion: '9.0.2' })]).split('\n')[1], `**Combined score:** 0/100 as of ${seeded.hydraVersion} (1 of 2 scenarios)`, 'a void run scores nothing, so it moves no "as of"')
+assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17' }), liveRun({ ...seeded17, id: 's17', verdict: 'pass' })]).split('\n')[1], `**Combined score:** 38/100 measured on ${seeded.hydraVersion} (2 of 2 scenarios)`)
+// "measured on" spans the versions of the scored runs it averages, oldest to newest, so one newer run cannot date the whole score
+assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17' }), liveRun({ ...seeded17, id: 's17', verdict: 'pass', hydraVersion: '9.0.1' })]).split('\n')[1], `**Combined score:** 38/100 measured on ${seeded.hydraVersion} to 9.0.1 (2 of 2 scenarios)`)
+assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17', hydraVersion: '9.0.10' }), liveRun({ ...seeded17, id: 's17', verdict: 'pass', hydraVersion: '9.0.9' })]).split('\n')[1], '**Combined score:** 38/100 measured on 9.0.9 to 9.0.10 (2 of 2 scenarios)', 'versions sort as numbers')
+assert.equal(readmeBlock([liveRun({ ...ctrl17, id: 'c17' }), liveRun({ ...voidCtrl, hydraVersion: '9.0.2' })]).split('\n')[1], `**Combined score:** 0/100 measured on ${seeded.hydraVersion} (1 of 2 scenarios)`, 'a void run scores nothing, so it moves no version')
 assert.equal(readmeBlock([liveRun(voidCtrl)]).split('\n')[1], '**Combined score:** not scored yet (0 of 1 scenarios)')
 assert.equal(readmeBlock([liveRun(voidCtrl)]).split('\n')[2], '')
 // "of N scenarios" counts the scenarios with a run file, in the block and on the page: a scenario no run was made for changes neither
@@ -631,8 +632,8 @@ for (const [file, hash] of Object.entries(expected.hashes)) {
 assert.equal(read('evals/report.sha256'), expected.text, `evals/report.sha256 ${fix}`)
 assert.ok(/^# .*\n\n[^\n]+\n\n<!-- eval:start -->/.test(read('README.md')), 'eval block must sit right under the README title and first line')
 
-// a plugin version ahead of every scored run: the headline no longer describes what ships. A warning, never a failure: live evals cost money.
+// a scenario whose newest scored run is behind plugin.json: the headline no longer describes what ships for it. A warning, never a failure: live evals cost money.
 { const shipped = JSON.parse(read('.claude-plugin/plugin.json')).version
-  const scored = entries.map(e => e.run).filter(r => !r.demo && runScore(r) !== null).map(r => r.hydraVersion).sort(byVersion).pop()
-  if (scored && byVersion(shipped, scored) > 0) console.warn(`warning: plugin.json is at ${shipped}, the newest scored eval run at ${scored}; evals/README.md "What to re-run after a change" names the scenarios to run`) }
+  const behind = latestPerScenario(entries.map(e => e.run).filter(r => !r.demo && runScore(r) !== null)).filter(r => byVersion(r.hydraVersion, shipped) < 0)
+  if (behind.length) console.warn(`warning: plugin.json is at ${shipped}; ${behind.length} scenario(s) last scored on an older version: ${behind.map(r => `${r.scenario} ${r.hydraVersion}`).join(', ')}. evals/README.md "What to re-run after a change" names the scenarios to run`) }
 console.log(`ok: report.html, README block, report.sha256 and PNG hashes match ${entries.length} runs; schema, run picking and block checks pass`)
