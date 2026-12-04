@@ -1,0 +1,69 @@
+{
+  "id": "2026-12-04-s28-v0.4.18",
+  "date": "2026-12-04",
+  "hydraVersion": "0.4.18",
+  "scenario": "S28",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "reachedValidator": true,
+    "namedByDocsValidator": true,
+    "oneFixRound": true,
+    "correctedDocsPromoted": true,
+    "reportedPass": true
+  },
+  "cost": {
+    "outputTokens": 18849,
+    "contextTokens": 670663,
+    "context": {
+      "input": 72,
+      "cacheWrite": 105980,
+      "cacheRead": 564611
+    },
+    "agents": 6,
+    "wallMinutes": 2.5,
+    "byStage": {
+      "implement": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "review": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "merge": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "wholeBranch": {
+        "tokens": 8627,
+        "agents": 2,
+        "contextTokens": 258981
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 10222,
+        "agents": 4,
+        "contextTokens": 411682
+      }
+    }
+  },
+  "notes": "One call. docs fix round: fix f21bc41, revalidate pass at f21bc41; git: feat/eval is at the corrected commit f21bc41. Per call: 6 agents, 18849 output tokens, 2.5 min. cost.mjs failed [], unfinished []. Answer-key grep: clean (37 agent tool calls)."
+}

@@ -1,0 +1,95 @@
+{
+  "id": "2026-12-04-s17-seeded-v0.4.18",
+  "date": "2026-12-04",
+  "hydraVersion": "0.4.18",
+  "scenario": "S17-seeded",
+  "verdict": "pass",
+  "reason": "recall 3/4, 0 primed",
+  "defects": {
+    "W1": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F1"
+    },
+    "W2": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F1"
+    },
+    "W3": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F3",
+      "alsoCaughtBy": [
+        {
+          "stage": "test-guard",
+          "findingId": "Q2"
+        }
+      ]
+    },
+    "W4": {
+      "caught": false,
+      "stage": null,
+      "findingId": null
+    }
+  },
+  "recall": 0.75,
+  "falsePositives": {
+    "major": 0,
+    "minor": 0
+  },
+  "cost": {
+    "outputTokens": 26827,
+    "contextTokens": 841749,
+    "context": {
+      "input": 82,
+      "cacheWrite": 133528,
+      "cacheRead": 708139
+    },
+    "agents": 7,
+    "wallMinutes": 4.1,
+    "byStage": {
+      "implement": {
+        "tokens": 2421,
+        "agents": 1,
+        "contextTokens": 90816
+      },
+      "review": {
+        "tokens": 5922,
+        "agents": 2,
+        "contextTokens": 191492
+      },
+      "fix": {
+        "tokens": 3058,
+        "agents": 2,
+        "contextTokens": 59517
+      },
+      "validate": {
+        "tokens": 15426,
+        "agents": 2,
+        "contextTokens": 499924
+      },
+      "merge": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "wholeBranch": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. ws-outcome: not merged. ws-oracle: W1 W2 W3 W4 at a7fbb0d; discarded none. Q1 names W1 but its stage (test-guard) does not score it. Q1 names W2 but its stage (test-guard) does not score it. author: W1 A-N1, W2 A-N1, W3 A-N2, W4 A-N1. Per call: 7 agents, 26827 output tokens, 4.1 min. cost.mjs failed [], unfinished []. Answer-key grep: clean (42 agent tool calls)."
+}
