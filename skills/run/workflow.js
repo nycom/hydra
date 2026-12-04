@@ -134,8 +134,19 @@ const DOCS = (A.docsRepos || REPOS).map(d => ({ repo: d.repo && norm(d.repo), fe
 for (const d of DOCS) if (!d.repo || !d.featureBranch) throw new Error('docsRepos items need {repo, featureBranch, base?, gate?}')
 // the gate runs under pipefail: a reader that exits early (head, grep -q) makes the writer die of SIGPIPE (exit 141), which reads red
 const EARLY_EXIT = /(?<!\|)\|(?!\|)\s*(head\b|grep\s+(-\w*q|--quiet))/
-for (const [who, g] of [...W.flatMap(w => [[`workstream ${w.id}`, w.gate], [`workstream ${w.id}`, w.quickGate]]), ...DOCS.map(d => [`docsRepos ${d.repo}`, d.gate])])
+// errexit ignores a failed && chain that is not the last command: inside each ( ) group and outside them, nothing may follow one
+const CHAIN_THEN_MORE = g => {
+  const more = x => /&&[^]*[;\n]/.test(x.replace(/\\\n|(&&|\|\|?)[ \t]*\r?\n/g, '$1 ').trimEnd()) // a line ending in &&, || or | continues, as does a backslash-newline
+  let x = g
+  for (let y; (y = x.replace(/\(([^()]*)\)/g, '_')) !== x; x = y) if ([...x.matchAll(/\(([^()]*)\)/g)].some(m => more(m[1]))) return true
+  return more(x)
+}
+// several gates of a repo run as one: each in its own subshell, so a failed chain that ends one is red
+const joinGates = gs => { const u = [...new Set(gs)]; return u.length > 1 ? u.map(g => `(\n${g}\n)`).join('\n') : u.join('') }
+for (const [who, g] of [...W.flatMap(w => [[`workstream ${w.id}`, w.gate], [`workstream ${w.id}`, w.quickGate]]), ...DOCS.map(d => [`docsRepos ${d.repo}`, d.gate])]) {
+  if (CHAIN_THEN_MORE(g || '')) throw new Error(`${who}: the gate runs more after an && chain: errexit ignores a failure inside a chain that is not the last command, so the gate could read green; use one && chain, one command per line, or put the chain in ( )`)
   if (EARLY_EXIT.test(g || '')) throw new Error(`${who}: the gate pipes into head or grep -q: under the pipefail wrapper the writer gets SIGPIPE (exit 141) and the gate reads red; use tail, or redirect to a file`)
+}
 // carryForward: what git cannot say, handed from a paused or incomplete result to its resume (findings, settled ledgers, passed whole-branch passes)
 const CF = A.carryForward || {}
 if (typeof CF !== 'object' || Array.isArray(CF)) throw new Error('carryForward must be the carryForward object of the result being resumed')
@@ -203,96 +214,11 @@ const flakySeen = {}
 const noteFlaky = (repo, r) => { for (const t of r?.gate?.flaky || []) (flakySeen[repo] ||= new Set()).add(t) }
 const flakyOf = repo => [...(flakySeen[repo] || [])]
 const GREEN = (knownRed, repo) => `${knownRed.length ? `Green = everything passes except exactly these known-red tests (recorded at the base): ${knownRed.join(', ')}. Any other failure is red; report any known-red that now passes.` : 'Green = every test passes.'}${flakyOf(repo).length ? ` Known flaky in this run (intermittent at head and base): ${flakyOf(repo).join(', ')}. If one of these fails, rerun it once alone and skip the base rerun: green on the rerun = flaky, not red; red again = a failure.` : ''} Never invent your own allowed failures.`
-// Ends every top-level simple command list of a gate with || exit $?, so a failure errexit ignores
-// (any command of an && list but the last) still fails the gate. Compound commands, heredoc bodies,
-// comments and continued lines stay as written; a gate it cannot read is returned unchanged.
-const STRICT = gate => {
-  const s = gate, n = s.length, out = [], stack = [], docs = []
-  const OPEN = { if: 'fi', case: 'esac', for: 'done', select: 'done', while: 'done', until: 'done', '{': '}', '[[': ']]' }
-  let i = 0, from = 0, end = -1, compound = false, bg = false, cmd = true, cont = false
-  const close = at => {
-    out.push(end >= 0 && !compound && !bg ? `${s.slice(from, end)} || exit $?${s.slice(end, at)}` : s.slice(from, at))
-    from = at; end = -1; compound = bg = false
-  }
-  const quoted = j => { // index after the quote or $( ${ group opening at j, or -1
-    const q = s[j]
-    if (q === "'") { const k = s.indexOf("'", j + 1); return k < 0 ? -1 : k + 1 }
-    if (q === '"' || q === '`') { for (let k = j + 1; k < n; k++) { if (s[k] === '\\') k++; else if (s[k] === q) return k + 1 } return -1 }
-    const [o, c] = s[j + 1] === '{' ? '{}' : '()'
-    let d = 0
-    for (let k = j + 1; k < n; k++) {
-      if (s[k] === '\\') k++
-      else if (`'"\``.includes(s[k])) { k = quoted(k) - 1; if (k < 0) return -1 }
-      else if (s[k] === o) d++
-      else if (s[k] === c && !--d) return k + 1
-    }
-    return -1
-  }
-  const word = j => { // index after the word starting at j, or -1
-    while (j < n && !/[\s;&|<>()]/.test(s[j])) {
-      if (s[j] === '\\') j += 2
-      else if (`'"\``.includes(s[j]) || (s[j] === '$' && '({'.includes(s[j + 1]))) { j = quoted(j); if (j < 0) return -1 }
-      else j++
-    }
-    return j
-  }
-  while (i < n) {
-    const c = s[i], two = s.slice(i, i + 2)
-    if (two === '\\\n') { i += 2; continue }
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '#' && (i === 0 || /[\s;&|()]/.test(s[i - 1]))) { while (i < n && s[i] !== '\n') i++; continue }
-    if (c === '\n') {
-      if (!stack.length && !cont) close(i)
-      cmd = true; i++
-      for (const { tag, dash } of docs.splice(0)) { // skip each heredoc body through its delimiter line
-        for (;;) {
-          if (i >= n) return gate
-          const k = s.indexOf('\n', i), e = k < 0 ? n : k
-          const line = s.slice(i, e)
-          i = k < 0 ? n : k + 1
-          if ((dash ? line.replace(/^\t+/, '') : line) === tag) break
-        }
-      }
-      continue
-    }
-    if (two === ';;' || (c === ';' && stack.at(-1) === 'esac')) { i += two === ';;' ? 2 : 1; cmd = true; continue }
-    if (c === ';') { if (!stack.length) close(i); i++; cmd = true; cont = false; continue }
-    if (two === '&&' || two === '||' || two === '|&') { i += 2; cmd = cont = true; continue }
-    if (c === '|') { i++; cmd = cont = true; continue }
-    if (c === '&' && s[i + 1] !== '>') { if (!stack.length) { bg = true; close(i) } i++; cmd = true; cont = false; continue }
-    if (c === '<' || c === '>' || c === '&') { // a redirection; << starts a heredoc
-      const op = /^(<<-|<<<|&>>|>>|<<|<&|>&|<>|>\||&>)/.exec(s.slice(i))?.[0] || c
-      i += op.length
-      while (s[i] === ' ' || s[i] === '\t') i++
-      if (op === '<<' || op === '<<-') {
-        const dash = op === '<<-'
-        const k = word(i); if (k <= i) return gate
-        docs.push({ tag: s.slice(i, k).replace(/['"\\]/g, ''), dash }); i = end = k
-      }
-      cont = false; continue
-    }
-    if (c === '(') { if (!stack.length) compound = true; stack.push(')'); i++; end = i; cmd = true; cont = false; continue }
-    if (c === ')') {
-      if (stack.at(-1) === ')') stack.pop(); else if (stack.at(-1) !== 'esac') return gate
-      i++; end = i; cmd = true; cont = false; continue
-    }
-    const k = word(i); if (k < 0) return gate
-    const w = s.slice(i, k)
-    i = end = k; cont = false
-    if (!cmd) { if (w === ']]' && stack.at(-1) === ']]') { stack.pop(); cmd = false } continue }
-    if (OPEN[w]) { if (!stack.length && w !== '[[') compound = true; stack.push(OPEN[w]); cmd = !['case', 'for', 'select', '[['].includes(w) }
-    else if (['fi', 'esac', 'done', '}'].includes(w)) { if (stack.at(-1) !== w) return gate; stack.pop(); cmd = false }
-    else if (w === 'function') { if (!stack.length) compound = true; cmd = false }
-    else cmd = ['then', 'do', 'else', 'elif', '!', 'time'].includes(w) || /^[A-Za-z_]\w*=/.test(w)
-  }
-  if (stack.length || docs.length) return gate
-  close(n)
-  return out.join('')
-}
-// the fixed wrapper: pipefail and errexit, and STRICT ends each top-level list with || exit $?, so a failure behind a pipe,
-// a ; chain or any command of an && list is red; inside a compound command errexit alone still decides. The exit code is printed last.
+// the fixed wrapper: pipefail and errexit, so a failure behind a pipe or a ; chain is red, and the exit code is printed last.
+// Errexit ignores a failed && chain unless it is the last command, so the args check rejects a gate with more after one,
+// and the gates of a repo join each in its own subshell.
 // One command, so a pipe an agent appends cannot replace the exit code; ) on its own line, so a gate may end in a comment or a heredoc.
-const GATE_CMD = gate => `bash -c ${sq(`(set -eo pipefail\n${STRICT(gate)}\n); echo "gate exit=$?"`)}`
+const GATE_CMD = gate => `bash -c ${sq(`(set -eo pipefail\n${gate}\n); echo "gate exit=$?"`)}`
 // a known-red or flaky failure makes the exit non-zero and stops the chain, so the rest of the gate still has to run
 const WRAPPED = 'Run it through exactly this wrapper (pipefail; it stops at the first failing command and prints the exit code last). "gate exit=0" is green. Any other exit is red unless every failure it printed is allowed by the green rules below (a known-red or known-flaky test, or one the flaky rule proves intermittent); then run each command after the failing one through the same wrapper too, so no suite stays unrun, and judge them all. Nothing is ever pushed on a red gate'
 const GATE = (gate, knownRed, repo, quick) => `${quick ? 'Quick gate, green before every push (validators, the merge, the whole-branch pass and docs run the full gate)' : 'Full gate, green before every push — every suite the repo defines (unit, typecheck, build, Playwright/e2e where present), not just "test"'}. ${WRAPPED}:\n${GATE_CMD(gate)}\n${GREEN(knownRed, repo)}\nRun gates in the foreground or with the harness's background-run. Never write pgrep -f wait loops (they match their own command line and never exit); if a wait is unavoidable, use wait $pid, kill -0 $pid, or a bracketed pattern like pgrep -f "[m]vnw".`
@@ -1013,7 +939,7 @@ async function runRepo(r, mine) {
   const n = name(r.repo)
   const c = r.conf
   const gone = mine.filter(w => w.dropped).map(w => w.id)
-  const gates = [...new Set(r.ws.filter(w => !gone.includes(w.id)).map(w => w.gate))].join('\n')
+  const gates = joinGates(r.ws.filter(w => !gone.includes(w.id)).map(w => w.gate))
   const briefs = r.ws.filter(w => !gone.includes(w.id)).map(w => `## ${w.id}\n${w.brief}`).join('\n\n') + GONE(gone)
   const range = `${O}/${r.base}...${O}/${r.featureBranch}`
   const top = ms => MODELS[Math.max(...ms.map(m => MODELS.indexOf(m)))]
@@ -1279,6 +1205,7 @@ const driftWanted = !!A.decisionLog && shipped && !paused
 const driftShort = driftWanted && short('drift audit') // short last: it records a stop only when the audit would run
 const driftRan = driftWanted && !driftShort
 const xWanted = REPOS.length >= 2 && shipped && !paused
+let xChecked = false // the contract validator returned a verdict
 const [xOut, docs, driftOut] = await parallel([
   async () => !xWanted ? null : short('contracts') ? { verdict: 'fail', sections: 'skipped: token budget below the reserve', findings: [] } : step(
     `Cross-repo wire-contract check, run once every repo is final. Pinned heads:
@@ -1290,7 +1217,7 @@ Sections (verdict per section):
 ${SEV}
 Ids: X-F1, X-F2, ...`,
     { label: 'contracts', phase: 'Contracts', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: CONTRACT })
-    .then(x => x || { verdict: 'fail', sections: died('contract validator', 'contracts'), findings: [] }),
+    .then(x => (xChecked = !!x, x || { verdict: 'fail', sections: died('contract validator', 'contracts'), findings: [] })),
   () => parallel(DOCS.map(d => async () => {
     if (!shipped || paused || skipped.has(d.repo)) return null
     // docs build on the validated head only; a failed pass may have its fixes on a side branch
@@ -1298,7 +1225,7 @@ Ids: X-F1, X-F2, ...`,
     if (rs?.verdict === 'fail') return { sha: '', files: [], prBody: false, ok: false, tests: '', notes: ['skipped: the whole-branch pass failed; docs run with the passing re-run'] }
     if (short(`${name(d.repo)} docs`)) return { sha: '', files: [], prBody: false, ok: false, tests: '', notes: ['skipped: token budget below the reserve'] }
     const rr = repoMap[d.repo]
-    const gate = rr ? [...new Set(rr.ws.filter(w => !dropped.includes(w.id)).map(w => w.gate))].join('\n') : d.gate
+    const gate = rr ? joinGates(rr.ws.filter(w => !dropped.includes(w.id)).map(w => w.gate)) : d.gate
     const knownRed = conf(d.repo).knownRed
     const side = `${d.featureBranch}--docs`
     // the docs agents read no brief: what the merge applied limits them, and the doc minors this repo's reviews left open are theirs to close
@@ -1418,8 +1345,8 @@ const xBlockers = (crossRepo?.findings || []).filter(blocking) // a blocker coun
 const fixUp = 'apply the recipe with a fix-up implementer per repo, then re-run stage "wholeBranch" with every repo of the contract'
 const xRerun = 're-run stage "wholeBranch" with every repo to check the contracts again'
 const contractQ = xBlockers.length ? [{ q: `The cross-repo contract check left these open: ${xBlockers.map(brief).join('; ')}. Nothing fixes contracts inside the run. The contract check's recipe: ${crossRepo.sections || xBlockers.map(f => f.issue).join(' ')}. How should it be resolved?`, options: [fixUp, 'accept the drift as known debt', 'change the contract or the briefs (say how)'], default: fixUp }]
-  // a dead, crashed or budget-skipped check fails with no findings: no contract was verified
-  : crossRepo && crossRepo.verdict !== 'pass' ? [{ q: `The cross-repo contract check did not pass (verdict ${crossRepo.verdict}) and left no blocker: ${crossRepo.sections || 'no sections'}. No contract between the repos is verified. How should it go on?`, options: [xRerun, 'ship without the contract check'], default: xRerun }] : []
+  // a fail with no blocker: a dead, crashed or budget-skipped check verified no contract, and a checked one must say why it failed
+  : crossRepo && crossRepo.verdict !== 'pass' ? [{ q: xChecked ? `The cross-repo contract check returned verdict fail with no blocker: ${crossRepo.sections || 'no sections'}. How should it go on?` : `The cross-repo contract check did not run to a verdict: ${crossRepo.sections}. No contract between the repos is verified. How should it go on?`, options: [xRerun, 'ship without the contract check'], default: xRerun }] : []
 // the coordinator asks once from here: every workstream and repo question, tagged with where it came from
 const tagged = (who, qs) => uniqQ(qs).map(q => ({ ...q, q: `${who}: ${q.q}` }))
 const questions = [...contractQ, ...wsResults.flatMap(w => tagged(w.id, w.questions || [])), ...repoResults.flatMap(r => tagged(name(r.repo), r.questions || []))]

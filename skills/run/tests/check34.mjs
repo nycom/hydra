@@ -51,17 +51,17 @@ await t('1a a contract validator that died 3 times: verdict fail, no findings, a
   assert.deepEqual([r.crossRepo.verdict, r.crossRepo.findings], ['fail', []])
   const qs = contractQ(r)
   assert.equal(qs.length, 1, JSON.stringify(r.questions))
-  assert(/did not pass/.test(qs[0].q) && /died 3 times/.test(qs[0].q), qs[0].q)
+  assert(/did not run to a verdict/.test(qs[0].q) && /died 3 times/.test(qs[0].q) && /No contract between the repos is verified/.test(qs[0].q), qs[0].q)
   assert(qs[0].options.includes(qs[0].default) && /wholeBranch/.test(qs[0].default) && qs[0].options.some(o => /without the contract check/.test(o)), JSON.stringify(qs[0])) })
 await t('1e a contract check that crashed returns verdict fail, not null, and asks the same question', async () => {
   const { r } = await go(TWO, { contracts: () => { throw new Error('boom') }, 'health contracts': () => { throw new Error('boom') } })
   assert.equal(r.crossRepo?.verdict, 'fail', JSON.stringify(r.crossRepo))
   assert.equal(contractQ(r).length, 1, JSON.stringify(r.questions)) })
-await t('1b a fail verdict with only minor findings raises the same question', async () => {
+await t('1b a fail verdict with only minor findings asks too, saying the check returned that verdict', async () => {
   const { r } = await go(TWO, { contracts: () => ({ verdict: 'fail', sections: '1 fail: enum drift', findings: [F('X-F1', 'minor')] }) })
   const qs = contractQ(r)
   assert.equal(qs.length, 1, JSON.stringify(r.questions))
-  assert(/did not pass/.test(qs[0].q) && qs[0].q.includes('1 fail: enum drift'), qs[0].q) })
+  assert(/returned verdict fail with no blocker: 1 fail: enum drift/.test(qs[0].q) && !/did not run/.test(qs[0].q), qs[0].q) })
 await t('1c (control) an open contract blocker keeps its own question and gets no second one', async () => {
   const { r } = await go(TWO, { contracts: () => ({ verdict: 'fail', sections: 's', findings: [F('X-F1')] }) })
   const qs = contractQ(r)
@@ -80,7 +80,7 @@ await t('2a a wholeBranch re-run takes carryForward without resume, and its docs
   assert(prompts['one docs'].includes(JSON.stringify([ROW])) && /They are limits on the docs/.test(prompts['one docs']), prompts['one docs'].slice(0, 600))
   assert(!/They are limits on the docs/.test(prompts['two docs']), 'only the repo whose merges applied them')
   assert.equal(r.crossRepo.verdict, 'pass') })
-await t('2b there it reads only the shared edits: a shared-edits finding the earlier pass settled is not reopened', async () => {
+await t('2b a wholeBranch re-run ignores carryForward.repos: its shared-edits finding reaches neither the repo ledger nor the validator', async () => {
   const { r, prompts } = await go({ ...TWO, stage: 'wholeBranch', carryForward: CF })
   const one = r.repos.find(x => x.repo === '/r/one')
   assert(!JSON.stringify(one.findings).includes('S-a-m1-F1') && !prompts['one validate'].includes('S-a-m1-F1'), JSON.stringify(one.findings)) })
