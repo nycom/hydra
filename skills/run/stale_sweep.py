@@ -133,6 +133,28 @@ def self_test():
         "java -cp /h/.gradle/caches/8.5/workerMain/gradle-worker.jar worker.org.gradle.process.internal.worker.GradleWorkerMain Gradle Worker Daemon 1",
         "java -classpath /r/App/gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain test",
     ]
+    # each word-bounded alternative probed one character off on the left and on the right
+    runners += [
+        "/usr/local/bin/jest", "npx mocha", "npx _mocha", "node /r/App/bin/jest.js", "node --import tsx --test",
+        "/usr/local/go/bin/go test", "cargo test", "cargo +nightly test", "cargo nextest", "cargo-nextest nextest",
+    ]
+    lookalikes += [
+        # glued on the left
+        "node /r/App/node_modules/.bin/xjest", "xjest --ci", "mymocha test/", "node /r/App/bin/x_mocha",
+        "xnode --test", "/usr/bin/xnode --import tsx --test", "xgo test ./...", "foocargo test", "foocargo +nightly test",
+        "xcargo-nextest nextest run", "/r/xcargo nextest run",
+        # glued on the right
+        "jests", "jest-cli --ci", "jest.json", "node /r/App/bin/jest.jsx", "_mocha2", "mocha2 test/", "mochas",
+        "node --testing", "go tests", "go test-tool", "go testing ./...", "cargo testing", "cargo nextestx",
+        "cargo-nextest nextestx", "cargo +nightly testx",
+        "/r/App/target/debug/deps/api-0123456789abcde", "/r/App/target/debug/deps/api-01234567890abcdef0",
+        "/r/App/target/debug/deps/api-0123456789abcdeg", "/r/App/target/debug/deps/api-0123456789abcdeF",
+        "java -cp /h/w.jar worker.GradleWorkerMain Gradle Test Executorx 3",
+    ]
+    for cmd in runners:
+        assert RUNNER.search(cmd), cmd
+    for cmd in lookalikes:
+        assert not RUNNER.search(cmd), cmd
     day = 24 * 86400
     for i, cmd in enumerate(runners):
         kill, report = classify([(100 + i, 1, day, cmd)], cwd=lambda pid: wt)
