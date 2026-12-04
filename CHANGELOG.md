@@ -5,7 +5,16 @@ What each version changed, newest first. A line describes the version it stands 
 ## 0.4.17 (2026-12-04)
 
 - Fixers, fix validators and whole-branch rechecks are told that a mandated call kept in name only breaks its clause. That means a call fed re-encoded, wrapped or replaced inputs, or whose answer is decoded, mapped back or overridden. On 0.4.15, a validator refuted S22's escalation with such a workaround (owners hex-encoded past the case-folding helper) and it shipped. The second S22 and S23 trials recorded under 0.4.15 already ran on this prompt.
-- The default prompts grew once (prompt-size pin 78106 to 79194).
+- The default prompts grew once (prompt-size pin 78147 to 79235).
+
+## 0.4.16 (2026-12-04)
+
+- A failed `&&` chain no longer reads green. Errexit ignores a failure inside an `&&` chain unless it is the last command, so `false && x` followed by another line or `;` exited 0, and a repo's gates joined one per line hid it the same way. The args check now rejects a gate that runs more after an `&&` chain, outside or inside `( )` ("use one && chain, one command per line, or put the chain in ( )"); a line without `#` ending in an unescaped `&&`, `||`, `|` or a backslash continues, a lone `&` separates, and one trailing `;` is allowed. The whole-branch pass and docs join several gates each in its own subshell. Not checked: a chain inside `if`, `for` or `{ }`, or in a hand-written `bash -c "a && b; c"` or `eval`. Quotes, comments and heredocs are not parsed: an `&&` or `;` in a quote, comment or heredoc body is a false reject, parentheses inside quotes or comments count as groups, and `if a && b; then` must be written `if ( a && b ); then`.
+- A contract check that did not pass is never a silent pass. A dead, crashed or budget-skipped check returns verdict `fail` with no findings (a crash used to return `null`), and a fail with no open blocker, from such a check or from the validator itself, now raises one top-level question (default: re-run stage "wholeBranch" with every repo). The default path needs `crossRepo.verdict` `pass` or `null`.
+- A fix-up re-run with `stage: "wholeBranch"` keeps every repo of a multi-repo run, so the contract check runs, and takes the last full-stage result's `carryForward` without `resume`. There it reads only `workstreams[].sharedEdits`, so the docs step keeps the merges' shared edits as limits; earlier shared-edits findings are not reopened.
+- The whole-branch fixer calls what an over-engineering finding names as well as deleting, as the workstream fixer has since 0.4.14.
+- The README headline score names the version it was measured on (as of 0.4.4) and lists the scenarios owed for 0.4.10, 0.4.11, 0.4.14 and 0.4.16; `evals/report.test.mjs` warns when `plugin.json` is ahead of the newest scored run. README Requirements list `python3` and `gh`.
+- The default prompts grew once (prompt-size pin 78106 to 78147, +41): the whole-branch fixer's over-engineering sentence. The default gates are shown as written.
 
 ## 0.4.15 (2026-12-04)
 

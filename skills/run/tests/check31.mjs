@@ -69,7 +69,9 @@ await t('1a every prompt with a gate shows it as one bash -c command, nothing af
 const CASES = [ // gate, its own exit code
   ['false', 1], ['true', 0], ['exit 3', 3], ['true\nfalse\ntrue', 1], ['echo one\necho two', 0],
   ['false | cat', 1], ['false; true', 1], [`test 'a b' = "a b"`, 0], [`sh -c 'exit 4'`, 4],
-  ['true # every suite', 0], ['cat <<EOF\nsuite\nEOF', 0], ['cat >/dev/null <<EOF\nsuite\nEOF\nfalse', 1]]
+  ['true # every suite', 0], ['cat <<EOF\nsuite\nEOF', 0], ['cat >/dev/null <<EOF\nsuite\nEOF\nfalse', 1],
+  ['false && true', 1], ['false || true', 0], ['true &&\n  false', 1], ['(false && true); true', 1], ["(echo 'a;b' && exit 5); true", 5],
+  ['echo crlf\r\nfalse', 1], ['true\r', 127], ['echo "a\u00a0b"', 0], ['true\u00a0', 127]] // CRLF and NBSP run as bash reads them
 await t('1b with | tail -1 appended to the bash -c command it still prints the gate\'s own exit code, in a real shell', async () => {
   for (const [gate, code] of CASES) {
     const cmd = shown((await go({ cycles: 1, workstreams: [ws('a', { gate })] })).prompts['a implement'])
@@ -79,6 +81,29 @@ await t('1b with | tail -1 appended to the bash -c command it still prints the g
       assert.equal(out, `gate exit=${code}`, `${JSON.stringify(gate)} with "${tail}"`)
     }
   } })
+
+// a failed && chain is red only as a gate's last command: more after one is rejected, and several gates join each in a subshell
+await t('1c a gate that runs more after an && chain is rejected at the args check, with the fix in the message', async () => {
+  for (const gate of ['false && true\ntrue', 'false && true; true', '(cd /tmp && false) && true; true', '(false && true; true)', 'false && true & true',
+    'false && true # see a|b |\ntrue', 'false && true # and &&\ntrue', 'false && true # note \\\ntrue', 'false && echo \\|\ntrue'])
+    for (const k of ['gate', 'quickGate'])
+      await assert.rejects(go({ cycles: 1, workstreams: [ws('a', { [k]: gate })] }), /runs more after an && chain.*one && chain, one command per line, or put the chain in \( \)/, `${k} ${JSON.stringify(gate)}`)
+  await assert.rejects(go({ cycles: 1, workstreams: [ws('a')], docsRepos: [{ repo: '/r/two', featureBranch: 'f', gate: 'false && true; true' }] }), /docsRepos \/r\/two: the gate runs more after an && chain/) })
+await t('1d (control) a chain that ends the gate, continues on the next line, or sits in its own ( ) is accepted', async () => {
+  for (const gate of ['npm test && npm run lint', 'npm test &&\n  npm run lint', '(npm test && npm run lint); npm run e2e', 'npm test\nnpm run lint && npm run e2e\n', 'npm ci && npm test;', 'npm test 2>&1 && npm run lint &>/dev/null', 'npm ci && \\\n  npm test'])
+    await go({ cycles: 1, workstreams: [ws('a', { gate })] }) })
+const JOINED = [ // the gates of two workstreams in one repo, the joined gate's exit code
+  [['false && true', 'true'], 1], [['true', 'false && true'], 1], [['true && true', 'echo ok'], 0], [['cat <<EOF\nx\nEOF', 'true # c'], 0], [['exit 3', 'true'], 3]]
+await t('1e a repo\'s gates join each in its own subshell, so a failed chain that ends one gate is red, in a real shell', async () => {
+  for (const [[ga, gb], code] of JOINED) {
+    const { prompts } = await go({ cycles: 1, workstreams: [ws('a', { gate: ga }), ws('b', { gate: gb, after: ['a'] })] })
+    for (const L of ['one validate', 'one docs']) {
+      const out = spawnSync('bash', ['-c', shown(prompts[L])], { encoding: 'utf8' }).stdout.trim().split('\n').at(-1)
+      assert.equal(out, `gate exit=${code}`, `${L} ${JSON.stringify([ga, gb])}`)
+    }
+  }
+  const { prompts } = await go({ cycles: 1, workstreams: [ws('a'), ws('b', { after: ['a'] })] })
+  assert(shown(prompts['one validate']).startsWith(`bash -c '(set -eo pipefail\nnpm test\n)`), 'one gate shared by both is shown once, as written') })
 
 // ---- 2. a red gate is never handed over ----
 const RED = { // the clean review's validator and the delta validator both see a red gate; the fixer says "carried" and the validator lists it verified

@@ -409,8 +409,10 @@ export function readmeBlock(entries) {
     return `recall ${s.caught}/${s.kept}${r.verdict === 'void' ? `, discarded ${s.discarded.join(', ')}` : ''}`
   }
   const c = combined(live)
+  // the newest version among the runs the score averages: an older headline says what it was measured on
+  const asOf = latestPerScenario(live.filter(r => runScore(r) !== null)).map(r => r.hydraVersion).sort(vcmp).pop()
   return [START,
-    `**Combined score:** ${c ? `${c.score}/100` : 'not scored yet'} (${c?.n ?? 0} of ${held(live).length} scenarios)`, '',
+    `**Combined score:** ${c ? `${c.score}/100 as of ${asOf}` : 'not scored yet'} (${c?.n ?? 0} of ${held(live).length} scenarios)`, '',
     `**Latest eval:** ${latestPerScenario(live).map(r => `${r.scenario} ${r.hydraVersion} ${r.verdict === 'fail' && cellStatus(r) === 'partial' ? 'partial' : r.verdict} (${short(r)})`).join(' · ')}`, '',
     `One run per scenario${live.some(r => r.trial) ? ' unless its cell counts trials (k of n),' : ''} on a small fixture; limits in evals/retros/.`, '',
     '![Combined score and KPIs per version](evals/png/summary.png)',

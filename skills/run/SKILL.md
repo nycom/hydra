@@ -290,12 +290,13 @@ The workflow returns:
   `questions` collects every question of the run: first one entry when `crossRepo` has an open critical or major,
   whatever its verdict says (contracts have no fix loop, so it carries the contract
   check's recipe, its `sections`, else the findings' issues, and the user decides),
+  or, when it has none and its verdict is not `pass` (a dead, crashed or budget-skipped check), one asking to re-run it,
   then each workstream's and each repo's `questions`, with `q` prefixed `<workstream id>: ` or `<repo name>: `,
   then one per drift item and the drift-audit question (see `drift` in `<skill dir>/references/results.md`)
 - the other fields, per workstream and per repo: `<skill dir>/references/results.md`
 
 **Default path** (every workstream `merged: true`, every repo verdict `pass`, no
-`escalations`, nothing `handed`, nothing `dropped`, empty `stoppedBy` and `questions`, `drift` `pass` or `skipped`, no critical or major `open` or in `crossRepo`): the
+`escalations`, nothing `handed`, nothing `dropped`, empty `stoppedBy` and `questions`, `drift` `pass` or `skipped`, `crossRepo.verdict` `pass` or `null`, no critical or major `open` or in `crossRepo`): the
 bullets here in order, then section 5. Anything else: first read the file its row in
 the reference table names.
 
@@ -326,7 +327,9 @@ says NOT merged; unpromoted side branches). Then:
   reach agents through the brief, or through the `decisionLog` when set, and that
   is how a validator learns that "the user answered" allows a change. **Every fix-up is then
   validated and docs-synced:** re-run the workflow with `stage: "wholeBranch"`
-  (same args, narrowed to the affected repos' workstreams). After an
+  (same args; keep every repo of a run of two or more repos, so the contract check runs;
+  `carryForward` = the last full-stage result's `carryForward`, so the docs step keeps the merges'
+  shared edits as limits; that run reads only its `workstreams[].sharedEdits`). After an
   unpromoted failure, the fix-up implementer continues from the side branch the
   `escalations` name (`<featureBranch>--wbfix<n>` or `<featureBranch>--docs`) and
   pushes to the feature branch before that re-run; afterwards delete the stale

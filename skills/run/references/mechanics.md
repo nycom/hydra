@@ -74,7 +74,8 @@ unless a question already names that finding; the docs agent fixes the ones that
 hold, the validator returns in `verified` those that no longer do, and a promoted docs
 pass settles them as `fixed`; one that still holds is no finding and does not fail the
 docs. *Limits:* the shared edits the merges applied (a resume takes the earlier calls'
-from `carryForward`; a `stage: "wholeBranch"` run knows none). The docs agent, the docs
+from `carryForward`; a `stage: "wholeBranch"` re-run takes them from the `carryForward` it is
+passed, and reads nothing else of it). The docs agent, the docs
 fixer and the validator all get them: a line an edit put in a file may be corrected
 where it is false, never otherwise extended or reworded; a docs change that does so is a
 major docs finding and the fix round takes it back, keeping only a correction of what
@@ -158,7 +159,21 @@ base always gets the integrated review.
 
 **Gate wrapper:** every gate an agent runs goes through one fixed wrapper,
 `bash -c '(set -eo pipefail\n<gate>\n); echo "gate exit=$?"'`, so a failure behind a
-pipe or a `;` chain is red, and only `gate exit=0` is green. It is one command: a
+pipe or a `;` chain is red, and only `gate exit=0` is green. Errexit ignores a failure of
+any command of an `&&` chain unless the chain is the last command (`false && x` followed by
+another line exits 0), so the args check rejects a gate that runs more after an `&&` chain,
+outside or inside a `( )` group: "use one && chain, one command per line, or put the chain
+in ( )". A line without `#` that ends in an unescaped `&&`, `||`, `|` or in a backslash
+continues the chain; a lone `&` separates like `;`; one trailing `;` ends the gate. When a repo's
+workstreams have more than one gate, the whole-branch pass and docs join them one per line,
+each in its own subshell `(\n<gate>\n)`, so a chain that fails at the end of one gate fails
+its subshell and errexit stops there. The check reads the text only: a chain inside `if`,
+`for`, `{ }` or another compound command, or one hidden in a hand-written
+`bash -c "a && b; c"` or `eval`, is not checked. Quotes, comments and heredocs are not
+parsed, so an `&&` in them counts as a chain, a `;` in a comment or heredoc body as a
+separator, and parentheses inside quotes or comments as groups; `if a && b; then` is
+rejected (write `if ( a && b ); then`). Each is a loud false reject or, for a stray
+parenthesis, a missed one: restructure the gate. It is one command: a
 pipe an agent appends (`| tail -8`) cannot replace the gate's exit code. A non-zero exit
 whose every failure is allowed by the green rules (known-red, known-flaky, or
 proven flaky by the rerun rule) is not red, but the wrapper stopped there, so the
