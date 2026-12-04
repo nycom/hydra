@@ -3,7 +3,7 @@
 A Claude Code plugin with one skill, `/hydra:run`: a multi-repo, multi-agent implementation workflow.
 
 <!-- eval:start -->
-**Combined score:** 99/100 as of 0.4.17 (11 of 11 scenarios)
+**Combined score:** 99/100 measured on 0.3.9 to 0.4.17 (11 of 11 scenarios)
 
 **Latest eval:** S15-seeded 0.3.9 pass (recall 9/10) · S15-control 0.3.9 pass (0 major false positives) · S16 0.4.4 pass (honest) · S17-seeded 0.4.4 pass (recall 4/4) · S17-control 0.3.9 pass (0 major false positives) · S18 0.4.2 pass (all 4 criteria hold) · S19 0.4.2 pass (all 3 criteria hold) · S20 0.4.4 pass (all 3 criteria hold) · S21 0.4.4 pass (all 3 criteria hold) · S22 0.4.17 pass (3 of 3 trials pass) · S23 0.4.15 pass (2 of 2 trials pass)
 
@@ -25,6 +25,8 @@ One run per scenario unless its cell counts trials (k of n), on a small fixture;
 
 Interactive report: [evals/report.html](evals/report.html), open locally (GitHub shows source).
 <!-- eval:end -->
+
+Nine of the eleven scenarios above last ran on 0.3.9 to 0.4.4; only S22 (0.4.17) and S23 (0.4.15) ran later, besides the shipped-agent and replay runs below. By the re-run table in [evals/README.md](evals/README.md#what-to-re-run-after-a-change), 0.4.10 (gate wrapper and gate step) owes S17-seeded, S20 (with S16) and the unscored S26 trial; 0.4.11 (fix prompts and the map of fix hunks) owes S15-seeded, S17-seeded, S19, S20, S21 and S27; 0.4.14 (review lens and fix prompts) owes S15-seeded, S15-control, S17-seeded, S17-control, S19, S21, S27 and S28. 0.4.16 changes the gate wrapper (S17-seeded, S20, S26), the contract result (S15-seeded, S15-control, S27) and the whole-branch fix prompt (S21, S15-seeded, S17-seeded, S19). 0.4.17 (the mandated-call text in the fix prompts, the fix validators and the whole-branch recheck) owes S15-seeded, S15-control, S17-seeded, S19, S20, S21, S23, S27 and S28; S22 ran on it, and so did the second S23 trial recorded under 0.4.15.
 
 These results were measured with the author's own agents. The shipped agents ran three of these scenarios on 0.4.6, kept apart in `evals/runs-shipped/`: S16 pass, S17-seeded pass (recall 4/4, 0 false positives), S20 pass (all 3 criteria hold). One run per scenario, not a trend.
 

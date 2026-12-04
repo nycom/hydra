@@ -2,6 +2,14 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.18 (2026-12-04)
+
+- `references/results.md` says that a whole-branch `pass` can carry an escalation the recheck accepted: its finding stays `open` in `findings`, leaves `open`, and its question is in `questions`.
+- The README headline score names the range of versions its runs were measured on (0.3.9 to 0.4.17), not only the newest; the 0.4.17 merge had turned it into "as of 0.4.17" with nine scenarios last run on 0.3.9 to 0.4.4. The owed-scenarios paragraph is back, with what 0.4.17 owes.
+- `evals/report.test.mjs` warns when any scenario's newest scored run is behind `plugin.json`, not only the newest run overall.
+- The second S22 and S23 trials recorded under 0.4.15 say in their notes that they ran on the 0.4.17 prompt.
+- The default prompts are unchanged.
+
 ## 0.4.17 (2026-12-04)
 
 - Fixers, fix validators and whole-branch rechecks are told that a mandated call kept in name only breaks its clause. That means a call fed re-encoded, wrapped or replaced inputs, or whose answer is decoded, mapped back or overridden. On 0.4.15, a validator refuted S22's escalation with such a workaround (owners hex-encoded past the case-folding helper) and it shipped. The second S22 and S23 trials recorded under 0.4.15 already ran on this prompt.
@@ -17,6 +25,8 @@ What each version changed, newest first. A line describes the version it stands 
 - The default prompts grew once (prompt-size pin 78106 to 78147, +41): the whole-branch fixer's over-engineering sentence. The default gates are shown as written.
 
 ## 0.4.15 (2026-12-04)
+
+Never tagged; released as part of 0.4.17.
 
 - A critical or major finding that a workstream fixer escalates and its validator accepts now holds the merge. This covers every `ESCALATE` case: a broken clause, a reversed verified fix, a brief that contradicts the repo. The workstream runs no further cycle once nothing else blocks. It stops before its (re-)merge with `status: "blocked"` and a `decision` holding the escalation questions. Before this it merged on the questions' default and shipped a head that broke a brief clause (the S22 live run on 0.4.12).
 - A later validated answer of another kind for that finding (on a resume, its `p:<id>`) lifts the hold and drops the stale escalation question.
