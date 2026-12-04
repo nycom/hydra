@@ -56,7 +56,9 @@ The top level is in SKILL.md, section 4.
   audit's list is kept as `unconfirmed` (no questions) and the question ends with its count
 - `dropped`: the ids of the workstreams the user dropped (`dropped` arg); list each as
   not done in your report
-- `crossRepo`: `{verdict, sections, findings, ledger}` when 2+ repos, else `null`
+- `crossRepo`: `{verdict, sections, findings, ledger}` when 2+ repos, else `null` (also `null` when no repo
+  shipped or a repo is paused or incomplete). A verdict other than `pass` with no open blocker (a
+  dead, crashed or budget-skipped check, whose verdict is `fail`) is a question too (default: re-run stage "wholeBranch" with every repo)
 - `otherDocs`: `[{repo, featureBranch, docs, findings, flaky}]` for docs-only repos
 - `findings` (and `crossRepo.ledger`): the structured ledger next to the
   one-line `open` strings, `[{id, stage, severity, kind, where, issue, status}]`.
