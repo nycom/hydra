@@ -742,7 +742,8 @@ ${w.quickGate ? `Probes: to confirm a suspicion by running code, use the quick g
 New finding ids: c${i}-F1, c${i}-F2, ...`,
         { label: `${tag} review c${i}`, phase: 'Review cycles', agentType: TYPE.reviewer, model: w.reviewModel, schema: FINDINGS })
       if (!rev) return stop(died(`review c${i}`, `${tag} review c${i}`))
-      if (!same(rev.headSha, out.sha)) return stop(`review c${i} saw ${rev.headSha}, the author pushed ${out.sha}`)
+      // a discarded review's findings still count: a resume re-checks them
+      if (!same(rev.headSha, out.sha)) { track(book, 'review', rev.findings); return stop(`review c${i} saw ${rev.headSha}, the author pushed ${out.sha}`) }
       out.cyclesRun = i
       track(book, 'review', rev.findings)
       // Clean needs both: nothing blocking in this review AND nothing blocking left by the last validation.

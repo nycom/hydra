@@ -1,4 +1,4 @@
-// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind.
+// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings.
 // Every scenario fails against the 0.4.20 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
@@ -77,6 +77,22 @@ await t('D2.2 (control) a run without decisions carries none of it', async () =>
   for (const [L, ps] of Object.entries(all)) for (const p of ps) assert(!/authorised test edit|only when the answer itself says so/.test(p), L) })
 await t('D2.3 the decisions row in questions-and-resume.md names the kinds', () => {
   assert(/authorised test edit: <path> \(<kind>\)/.test(refs['questions-and-resume.md']) && /only when the answer itself says so/.test(refs['questions-and-resume.md']) && /`skip`/.test(refs['questions-and-resume.md'])) })
+
+// ---- D15 a review discarded for a headSha mismatch keeps its findings ----
+const MIS = /review c1 saw .+, the author pushed /
+await t('D15.1 a mismatched review is not merged, escalates as before, and its findings stay open in the ledger and carryForward', async () => {
+  const { a, r } = await go(ONE, { 'a review c1': () => ({ headSha: 'b'.repeat(40), findings: [F('c1-F1')] }) })
+  assert(!a.merged && a.escalations.some(e => MIS.test(e) && e.endsWith('; NOT merged')), JSON.stringify(a.escalations))
+  const e = a.findings.find(x => x.id === 'c1-F1')
+  assert(e && e.status === 'open' && e.stage === 'review', JSON.stringify(a.findings))
+  assert(r.carryForward.workstreams.a.findings.some(x => x.id === 'c1-F1' && x.status === 'open'), 'carryForward') })
+await t('D15.2 a resume with that carryForward hands the open finding to the restarted review c1', async () => {
+  const first = await go(ONE, { 'a review c1': () => ({ headSha: 'b'.repeat(40), findings: [F('c1-F1')] }) })
+  const { prompts } = await go({ ...ONE, resume: 'run-4', carryForward: first.r.carryForward }, dstate)
+  assert(prompts['a review c1'].includes('p:c1-F1'), prompts['a review c1']) })
+await t('D15.3 (control) a matching headSha merges and keeps no stop text', async () => {
+  const { a } = await go(ONE, { 'a review c1': () => ({ findings: [] }) })
+  assert(a.merged && !a.escalations.some(e => MIS.test(e)), JSON.stringify(a.escalations)) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('0.4.21 checks ok')
