@@ -9,7 +9,11 @@
   "resume-carryForward/a merge": "60b789a488c382297329ebc96a5340e0f8839c80601e15bf81ae40fa434bbeac",
   "resume-carryForward/a review c1": "04b29e360afaae636c3ec0906b19f37b72fb2f23b428632d76027da3f70b4811",
   "resume-carryForward/a validate c1": "4748e12af9b518073eea17317d05eb8ec068cda92bf264fdc82dea42d5c6febe",
-  "resume-carryForward/one state": "143992eae5573713351fef142dfb01a1a1645db0e3a336501cbf42626aa7df67",
+  "resume-carryForward/one docs": "0d7945638ae9c4804a8486900f104c0f790cd8b03a12cfc10026dc38eec75e66",
+  "resume-carryForward/one fix r1": "2d173470793b8068439b312788c4af5d7a79e6b65fcbd9ab3609c214f226ff93",
+  "resume-carryForward/one promote": "950eed8084fb06462f2091dd45b690eead008a90aba2c08732cb0c8407638a8f",
+  "resume-carryForward/one recheck r1": "84af28a37a155ff4be453dedae616d90f1e1fdfdbac074510b5da47ffb28cec9",
+  "resume-carryForward/one state": "d542fd2dd9c287841d502c709d8c864e01239de9262f46ba795bf2f967a6c8d8",
   "resume-carryForward/one validate": "3db1bf0c61af1cd4b6b6bf1c2aa7258081335019e4439aecdc047d5c8e3978bb",
   "stepTool-localOnly-decisionLog/a implement": "a07fecb0fb96fedcb17e777cc5f2243f45755ededaf9122c0056da0d3bca0670",
   "stepTool-localOnly-decisionLog/a merge": "dc59874cb4f2461a12b9faf01e54c1068f7d533ef25101a6f2554f2de4b259ba",
@@ -36,6 +40,7 @@
   "two-repos-fix-docs/one recheck r1": "73dc684494491f206041b6fc6b3f834437b1341887cccfc16575b5445d459eb9",
   "two-repos-fix-docs/one validate": "52daa9954e5f5692777febd00af150f6b75f1c57867cf4a7f166df9f7d821020",
   "two-repos-fix-docs/two docs": "ec22626ed92812153f4963264b480ee65caf910807a62945e790a2b2e9e12ea8",
+  "two-repos-fix-docs/two docs promote": "7f14fff9abcc2fbdc76962f704827f0f69238617fc5801783d83d3a1bbcdee68",
   "two-repos-fix-docs/two docs validate": "216a26d591977dc418b3369eb3e9c9c8efd6d8d8254987597593c9f6b910781c",
   "two-repos-fix-docs/two validate": "e805b3c47f3ff4e5becb2bef8adc9215ae38926a9d44222f5dbff442c28cea5b"
 }

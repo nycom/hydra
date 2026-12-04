@@ -49,15 +49,15 @@ function mock(args, sc) {
 }
 
 const busy = { 'a review c1': () => ({ findings: [F('c1-F1')] }), 'a validate c1': () => ({ verified: ['c1-F1'] }), 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1')] }) }
-const CF = { call: 1, workstreams: { a: { handed: [F('c1-F1')], open: [], findings: [] } }, repos: { '/r/one': { shared: [{ file: 'README.md', intent: 'add a row' }] } } }
+const CF = { call: 1, workstreams: { a: { handed: [F('c1-F1')], open: [], findings: [] } }, repos: { '/r/one': { shared: [] } } }
 // each scenario: args, mock overrides, and a proof it ran the feature it is named for
 const SCENARIOS = {
   'default': { args: { cycles: 1, workstreams: [ws('a')] }, sc: {},
     check: ls => assert(ls.includes('a implement') && ls.includes('one docs'), 'default run') },
   'two-repos-fix-docs': { args: { cycles: 1, workstreams: [ws('a'), ws('b', { repo: '/r/two' })] },
-    sc: { ...busy, 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }), 'two docs': () => ({ sha: SHA(901), files: ['README.md'] }) },
+    sc: { ...busy, 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }), 'two docs': () => ({ sha: SHA(901), files: ['README.md'] }), 'two docs validate': () => ({ sha: SHA(901) }) },
     check: ls => assert(ls.includes('a fix c1') && ls.includes('one fix r1') && ls.includes('one docs') && ls.includes('two docs') && ls.includes('contracts'), 'fix rounds and docs') },
-  'resume-carryForward': { args: { cycles: 1, workstreams: [ws('a')], resume: 'run-1', carryForward: CF }, sc: {},
+  'resume-carryForward': { args: { cycles: 1, workstreams: [ws('a')], resume: 'run-1', carryForward: CF }, sc: { 'one recheck r1': () => ({ verified: ['a:p:c1-F1'] }) },
     check: (ls, calls) => assert(ls.includes('one state') && calls.some(c => c.p.includes('p:c1-F1')), 'resume with a carried finding') },
   'stepTool-localOnly-decisionLog': { args: { cycles: 1, workstreams: [ws('a')], stepTool: 'x__step', localOnly: true, decisionLog: '/t/decisions.md' }, sc: {},
     check: (ls, calls) => assert(ls.includes('drift') && calls.every(c => c.o.label.startsWith('health') || c.p.includes('x__step')) && calls.some(c => c.p.includes('hydra-local') && c.p.includes('/t/decisions.md')), 'stepTool, localOnly and decisionLog') },
@@ -68,7 +68,10 @@ const hashes = async (name) => {
   const m = mock(args, sc)
   let timer
   const hung = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${name} hung`)), 2000) })
-  await Promise.race([Run(structuredClone(args), m.agent, parallel, () => {}, free), hung]).finally(() => clearTimeout(timer))
+  const r = await Promise.race([Run(structuredClone(args), m.agent, parallel, () => {}, free), hung]).finally(() => clearTimeout(timer))
+  // a pinned crashed or failed run would make the golden a record of the failure
+  for (const x of r.repos) assert(x.verdict === 'pass' && !(x.escalations || []).some(e => /crashed/.test(e)) && !/crashed/.test(x.sections || ''), `${name}: repo ${x.repo} ${x.verdict} ${JSON.stringify(x.escalations)}`)
+  for (const w of r.workstreams) assert(w.status === 'done' && w.merged !== false, `${name}: workstream ${w.id} ${w.status}`)
   check(m.calls.map(c => c.o.label.replace(/ attempt \d$/, '')), m.calls)
   const out = {}
   for (const { p, o } of m.calls) {

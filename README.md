@@ -138,6 +138,7 @@ node skills/run/tests/run-cmd.test.mjs
 python3 skills/run/stale_sweep.py --self-test
 bash skills/run/tests/fixture/build.test.sh
 node evals/score.test.mjs
+node evals/report.test.mjs
 node evals/preflight.test.mjs
 ```
 
