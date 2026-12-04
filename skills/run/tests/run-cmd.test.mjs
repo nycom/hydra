@@ -53,3 +53,27 @@ test('bad args exit 2', () => {
   assert.equal(run(0, 'true').status, 2);
   assert.equal(run(5, '  ').status, 2);
 });
+
+// the gap the handlers used to leave: a preload sends the signal from inside spawn(), before the next statement runs
+test('SIGTERM landing right after spawn still kills the group, exits 124', async () => {
+  const pre = `data:text/javascript,${encodeURIComponent(`
+    import cp from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { writeSync } from 'node:fs';
+    const real = cp.spawn;
+    cp.spawn = (...a) => { const c = real(...a); writeSync(1, c.pid + '\\n'); process.kill(process.pid, 'SIGTERM'); return c; };
+    syncBuiltinESMExports();`)}`;
+  const p = spawn('node', ['--import', pre, script, '60', 'sleep 66 & wait'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '';
+  p.stdout.on('data', (d) => { out += d; });
+  const code = await new Promise((res) => p.on('exit', res));
+  for (let i = 0; i < 20 && !out.includes('\n'); i++) await new Promise((res) => setTimeout(res, 100));
+  const pid = Number(out.trim().split('\n')[0]);
+  try {
+    assert.ok(pid > 0, 'no child pid from the preload');
+    assert.equal(code, 124);
+    assert.ok(await dies(pid), 'command group still alive');
+  } finally {
+    try { process.kill(-pid, 'SIGKILL'); } catch {}
+  }
+});

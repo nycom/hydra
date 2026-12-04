@@ -9,7 +9,16 @@ Usage: python3 stale_sweep.py [--dry-run | --self-test]
 """
 import os, re, signal, subprocess, sys
 
-RUNNER = re.compile(r"pytest|surefire|plexus-classworlds|launcher\.Launcher|playwright|vitest|java .*-jar ")
+RUNNER = re.compile(
+    r"pytest|surefire|plexus-classworlds|launcher\.Launcher|playwright|vitest|java .*-jar "
+    # the rest name a command as a whole word: at the start, after a space or after a "/"
+    r"|(?:^|[\s/])(?:jest|_?mocha)(?:\.js)?(?=\s|$)|/jest-worker/build/"
+    r"|(?:^|[\s/])node (?:-\S+ (?:[^-\s]\S* )?)*--test(?=\s|$)"
+    r"|(?:^|[\s/])go test(?=\s|$)|\.test -test\.[a-z]"  # go test, and the binary it builds
+    r"|(?:^|[\s/])cargo(?:-nextest)?(?: \+\S+)? (?:test|nextest)(?=\s|$)"
+    r"|/target/(?:[^/\s]+/){1,2}deps/[^/\s]+-[0-9a-f]{16}(?=\s|$)"  # cargo's test binary
+    r"|Gradle Test Executor \d"  # a test worker, never the daemon
+)
 LOOP = re.compile(r"(?:while|until !) pgrep -f ([\"'])(.+?)\1")
 
 
@@ -81,6 +90,62 @@ def self_test():
     kill, _ = classify([bad, loop], cwd=lambda pid: "")
     assert [p[0] for p, _ in kill] == [10], kill  # unparseable target skipped, the rest still swept
     assert list(procs("  7     1 \n12 1 05 sleep 5\n")) == [(12, 1, 5, "sleep 5")]
+    # runners added in 0.4.20: each is killed only under the unchanged rule; look-alikes never match
+    wt = "/r/App/.claude/worktrees/w-fix1"
+    runners = [
+        "node /r/App/node_modules/.bin/jest --ci",
+        "npx jest",
+        "node /r/App/node_modules/jest/bin/jest.js --runInBand",
+        "/usr/local/bin/node /r/App/node_modules/jest-worker/build/workers/processChild.js",
+        "node /r/App/node_modules/.bin/mocha test/",
+        "node /r/App/node_modules/mocha/bin/_mocha --exit",
+        "node /r/App/node_modules/mocha/bin/mocha.js",
+        "node --test",
+        "node --import tsx --test-reporter=spec --test test/",
+        "go test ./...",
+        "/usr/local/go/bin/go test -count=1 ./...",
+        "/var/folders/go-build123/b001/api.test -test.paniconexit0 -test.timeout=10m0s",
+        "/Users/u/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo test --workspace",
+        "cargo +nightly test",
+        "/Users/u/.cargo/bin/cargo-nextest nextest run",
+        "/r/App/target/debug/deps/api-0123456789abcdef --nocapture",
+        "/r/App/target/x86_64-unknown-linux-gnu/release/deps/api-0123456789abcdef",
+        "java -cp /h/.gradle/caches/8.5/workerMain/gradle-worker.jar worker.org.gradle.process.internal.worker.GradleWorkerMain Gradle Test Executor 3",
+    ]
+    lookalikes = [
+        "node /srv/majestic/server.js",
+        "vim jest.config.js",
+        "node /r/App/jest-project/server.js",
+        "node /r/App/mocha-fixtures/app.js",
+        "node server.js --test",
+        "node --test-reporter=spec server.js",
+        "node --test-only server.js",
+        "go run ./cmd/test",
+        "go testdata",
+        "gopls serve",
+        "/Users/u/.cargo/bin/rust-analyzer",
+        "/Users/u/cargo/bin/server test",
+        "cargo build --release",
+        "cargo run -- test",
+        "rustc --crate-name api --extern serde=/r/App/target/debug/deps/libserde-0123456789abcdef.rlib --out-dir /r/App/target/debug/deps",
+        "/r/App/target/debug/api serve",
+        "java -Xmx512m -cp /h/.gradle/wrapper/dists/gradle-8.5/lib/gradle-launcher-8.5.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.5",
+        "java -cp /h/.gradle/caches/8.5/workerMain/gradle-worker.jar worker.org.gradle.process.internal.worker.GradleWorkerMain Gradle Worker Daemon 1",
+        "java -classpath /r/App/gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain test",
+    ]
+    day = 24 * 86400
+    for i, cmd in enumerate(runners):
+        kill, report = classify([(100 + i, 1, day, cmd)], cwd=lambda pid: wt)
+        assert [p[0] for p, _ in kill] == [100 + i] and report == [], ("orphan in a worktree not killed", cmd, kill, report)
+        kill, report = classify([(100 + i, 1, day, cmd)], cwd=lambda pid: "/r/App")
+        assert kill == [] and [p[0] for p in report] == [100 + i], ("orphan outside a worktree must be reported only", cmd, kill, report)
+        kill, report = classify([(100 + i, 500, day, cmd)], cwd=lambda pid: wt)
+        assert kill == [] and [p[0] for p in report] == [100 + i], ("owned runner must be reported only", cmd, kill, report)
+        kill, report = classify([(100 + i, 1, 3600, cmd)], cwd=lambda pid: wt)
+        assert kill == [] and report == [], ("orphan under 2 h must be left alone", cmd, kill, report)
+    for i, cmd in enumerate(lookalikes):
+        kill, report = classify([(200 + i, 1, day, cmd)], cwd=lambda pid: wt)
+        assert kill == [] and report == [], ("look-alike matched", cmd, kill, report)
     print("self-test ok")
 
 

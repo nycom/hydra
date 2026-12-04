@@ -79,10 +79,12 @@ passed, and reads nothing else of it). The docs agent, the docs
 fixer and the validator all get them: a line an edit put in a file may be corrected
 where it is false, never otherwise extended or reworded; a docs change that does so is a
 major docs finding and the fix round takes it back, keeping only a correction of what
-was false. With either list the validator may also return `questions`, for a docs
-finding only the user can settle; they join the repo's. A line of the docs commit that
-the code refutes is always a finding, whatever minor, limit or question names it. With
-neither, the docs prompts and the validator's schema hold nothing of this.
+was false. With either list, or with a question already open for the repo or one of its
+workstreams, the validator may also return `questions`, for a docs finding only the user
+can settle; they join the repo's. It is shown the questions already open, which it never
+re-asks. A line of the docs commit that the code refutes is always a finding, whatever
+minor, limit or question names it. With none of the three, the docs prompts and the
+validator's schema hold nothing of this.
 Before the whole-branch fix round, a validator finding joins a reviewer finding
 as one entry when the first `path:line` or `path:from-to` anywhere in each `where`
 names the same file with overlapping lines (higher severity kept, the other

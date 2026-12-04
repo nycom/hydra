@@ -90,8 +90,9 @@ Implementation is never below Sonnet.
   no commits, never push the plan. Output: findings with severity and
   plan-section. Fold accepted findings into the plan; unresolvable ones go to
   the user's end-of-run list.
-- **UI without a design spec:** spawn `designer` (opus) first; its tokens +
-  handoff notes go verbatim into the affected briefs.
+- **UI without a design spec:** spawn `designer` (opus) first if the agent list
+  has it; its tokens + handoff notes go verbatim into the affected briefs. If
+  not, they say no design spec exists.
 - Split into **as many workstreams as parallel work allows** — the only bound is
   overlap: never two workstreams editing the same files. A repo may host several
   workstreams if their file sets are disjoint. Pass each set as `files[]`: the
@@ -202,34 +203,34 @@ sweep has only ever killed the fakes in its `--self-test`, never a real stuck lo
 Workflow({
   scriptPath: "<run dir>/workflow.js",
   args: {
-    skillDir: "<skill dir>",         // absolute; required when any repo has smoke or any workstream has checks
-    cycles: 2,                       // or null = converge; a named count is a floor
-    maxCycles: 4,                    // optional hard cap; default cycles+2, or 4 when cycles is null
-    tokenBudget: 3000000,            // optional; output tokens this run may spend (budget.spent())
-    tokenReserve: 600000,            // optional; default 600000
+    skillDir: "<skill dir>",  // absolute; required when any repo has smoke or any workstream has checks
+    cycles: 2,                // or null = converge; a named count is a floor
+    maxCycles: 4,             // optional hard cap; default cycles+2, or 4 when cycles is null
+    tokenBudget: 3000000,     // optional; output tokens this run may spend (budget.spent())
+    tokenReserve: 600000,     // optional; default 600000
     agentTypes: { implementer: "hydra:implementer", reviewer: "hydra:reviewer", validator: "hydra:validator" }, // only the roles not on their bare name; none: leave it out
     workstreams: [
       { id: "api-auth", repo: "~/code/api", featureBranch: "feat/auth",
         branch: "feat/auth--api-auth", model: "opus",
-        base: "feat/x",              // base: 'feat/x' for a stacked feature branch; default main
+        base: "feat/x",       // base: 'feat/x' for a stacked feature branch; default main
         files: ["src/auth/", "test/auth/"],   // optional; dir/ or dir/** or exact paths
-        reviewModel: "fable",        // optional; default one tier above model
+        reviewModel: "fable", // optional; default one tier above model
         brief: "…", gate: "npm run lint && npm run typecheck && npm test && npx playwright test" },
       { id: "api-docs-cli", repo: "~/code/api", featureBranch: "feat/auth",
         branch: "feat/auth--api-docs-cli", model: "sonnet",
-        after: ["api-auth"],         // optional; starts once api-auth merged, from that head (same repo only)
+        after: ["api-auth"],  // optional; starts once api-auth merged, from that head (same repo only)
         brief: "…", gate: "…" },
       { id: "ui-login", repo: "~/code/ui", featureBranch: "feat/auth",
         branch: "feat/auth--ui-login", model: "sonnet", brief: "…", gate: "…" }
     ],
-    repos: [                         // optional per-repo settings
+    repos: [                  // optional per-repo settings
       { repo: "~/code/api",
         knownRed: ["tests/test_openapi_sync.py::test_sync"],
         hot: ["**/README*", "docs/**", "openapi/**", "src/generated/**", "**/package-lock.json"],
         regen: "npm install && npm run gen:types",
       }
     ],
-    docsRepos: [                     // optional; default = every touched repo; base defaults to the repo's workstream base, else main
+    docsRepos: [              // optional; default = every touched repo; base defaults to the repo's workstream base, else main
       { repo: "~/code/api", featureBranch: "feat/auth" },
       { repo: "~/code/ui", featureBranch: "feat/auth" },
       { repo: "~/code/design-docs", featureBranch: "feat/auth", gate: "npm run test:design-docs" }
