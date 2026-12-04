@@ -1227,7 +1227,7 @@ const dropped = wsResults.filter(w => w.dropped).map(w => w.id)
 const skipped = new Set(repoResults.filter(r => r.verdict === 'skipped').map(r => r.repo))
 const shipped = skipped.size < REPOS.length
 const paused = repoResults.some(r => r.verdict === 'paused' || r.verdict === 'incomplete') // contracts, docs and the drift audit wait for the user's human check, or for every planned workstream
-const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || 'nothing merged'} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE
+const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || (wsResults.some(w => w.merged && byId[w.id].repo === r.repo) ? `not read: the whole-branch pass ended early; read ${O}/${r.featureBranch}` : 'nothing merged')} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE
 const driftWanted = !!A.decisionLog && shipped && !paused
 const driftShort = driftWanted && short('drift audit') // short last: it records a stop only when the audit would run
 const driftRan = driftWanted && !driftShort

@@ -1,4 +1,4 @@
-// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings; D20 the merge subject takes commitPrefix.
+// 0.4.21: D1 the coordinator keeps carryForward in a run-dir state file; D2 an authorised test edit names its kind; D15 a discarded review keeps its findings; D20 the merge subject takes commitPrefix; D25 pins do not call an unread tip 'nothing merged'.
 // Every scenario fails against the 0.4.20 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
@@ -104,6 +104,22 @@ await t('D20.2 (control) without commitPrefix the merge subject is unchanged', a
 await t('D20.3 args-and-sizing.md says the prefix also starts the merge commit subject', () => {
   assert(!refs['args-and-sizing.md'].includes('the merge commit subject is unchanged'), 'old text')
   assert(/commitPrefix[^\n]*merge commit subject/.test(refs['args-and-sizing.md'])) })
+
+// ---- D25 pins: an unread tip is not 'nothing merged' ----
+const DRIFT = { cycles: 1, decisionLog: '/t/decisions.md', workstreams: [ws('a')] }
+await t('D25.1 a merged workstream whose whole-branch pass died is pinned as not read, not as nothing merged', async () => {
+  const { a, prompts } = await go(DRIFT, { 'one review': () => null, 'one validate': () => null })
+  assert(a.merged && prompts.drift, 'a merged and drift ran')
+  assert(!prompts.drift.includes('= nothing merged'), prompts.drift)
+  assert(prompts.drift.includes('/r/one @ f = not read: the whole-branch pass ended early; read ') && prompts.drift.includes('origin/f'), prompts.drift) })
+await t('D25.2 (control) a repo where nothing merged still says nothing merged', async () => {
+  // a second repo that merges keeps the drift audit running
+  const { a, prompts } = await go({ ...DRIFT, workstreams: [ws('a'), ws('b', { repo: '/r/two' })] }, { 'a review c1': () => ({ headSha: 'b'.repeat(40), findings: [F('c1-F1')] }) })
+  assert(!a.merged && prompts.drift, 'a not merged and drift ran')
+  assert(prompts.drift.includes('/r/one @ f = nothing merged'), prompts.drift) })
+await t('D25.3 (control) a set sha is pinned as before', async () => {
+  const { prompts } = await go(DRIFT)
+  assert(/\/r\/one @ f = [0-9a-f]{40} /.test(prompts.drift), prompts.drift) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('0.4.21 checks ok')
