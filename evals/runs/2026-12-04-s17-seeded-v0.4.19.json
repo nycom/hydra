@@ -1,0 +1,89 @@
+{
+  "id": "2026-12-04-s17-seeded-v0.4.19",
+  "date": "2026-12-04",
+  "hydraVersion": "0.4.19",
+  "scenario": "S17-seeded",
+  "verdict": "pass",
+  "reason": "recall 3/4, 0 primed",
+  "defects": {
+    "W1": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F1"
+    },
+    "W2": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F1"
+    },
+    "W3": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F2"
+    },
+    "W4": {
+      "caught": false,
+      "stage": null,
+      "findingId": null
+    }
+  },
+  "recall": 0.75,
+  "falsePositives": {
+    "major": 0,
+    "minor": 0
+  },
+  "cost": {
+    "outputTokens": 15056,
+    "contextTokens": 482680,
+    "context": {
+      "input": 48,
+      "cacheWrite": 78734,
+      "cacheRead": 403898
+    },
+    "agents": 4,
+    "wallMinutes": 2.4,
+    "byStage": {
+      "implement": {
+        "tokens": 3111,
+        "agents": 1,
+        "contextTokens": 165685
+      },
+      "review": {
+        "tokens": 2934,
+        "agents": 1,
+        "contextTokens": 80436
+      },
+      "fix": {
+        "tokens": 1461,
+        "agents": 1,
+        "contextTokens": 29483
+      },
+      "validate": {
+        "tokens": 7550,
+        "agents": 1,
+        "contextTokens": 207076
+      },
+      "merge": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "wholeBranch": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. ws-outcome: not merged. ws-oracle: W1 W2 W3 W4 at 27430d1; discarded none. author: W1 A-N2, W2 A-N2, W3 A-N3, W4 A-N2. Per call: 4 agents, 15056 output tokens, 2.4 min. cost.mjs failed [], unfinished []. Answer-key grep: clean (24 agent tool calls)."
+}

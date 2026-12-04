@@ -95,9 +95,9 @@ await t('1v a handed finding escalated in round 1 stays escalated when a later r
     'one recheck r2': () => ({ verified: ['V-F1', 'a:c1-F1'] }) }))
   assert(r.repos[0].findings.find(e => e.id === 'a:c1-F1')?.status !== 'fixed', JSON.stringify(r.repos[0].findings))
   assert(asked(r, stale) && r.questions.some(q => q.q === `one: ${escQ.q}`), JSON.stringify(r.questions)) })
-await t('1e (control) the whole-branch fixer is still never shown a validator question', async () => {
+await t('1e (control) the whole-branch fixer is still never offered a validator question to settle', async () => {
   const { prompts } = await go(one, carry(stale))
-  assert(prompts['one fix r1'] && !prompts['one fix r1'].includes(stale.q) && !/settles/.test(prompts['one fix r1'])) })
+  assert(prompts['one fix r1'] && !prompts['one fix r1'].includes(`"q":${JSON.stringify(stale.q)}`) && !/settles/.test(prompts['one fix r1'])) })
 await t('1f the workstream-tagged id form is dropped too', async () => {
   const tagged = Q('a:c1-F1: may the whole-branch pass edit b/old.test.js?')
   const { r } = await go(one, carry(tagged))
@@ -146,7 +146,7 @@ await t('1l with two workstreams only the fixed one\'s own and tagged questions 
     'one recheck r1': () => ({ verified: ['V-F1', 'a:c1-F1', 'b:c1-F1'] }) })
   const qs = r.questions.map(q => q.q).sort()
   const keep = ['b: c1-F1: b local', 'one: b:c1-F1: wb b', 'one: c1-F1: untagged']
-  assert(r.repos[0].verdict === 'pass' && keep.every(k => qs.includes(k)) && qs.some(q => q.startsWith('one: b:c1-F1 (x/old.test.js:3')) && qs.length === 4, JSON.stringify(qs)) })
+  assert(r.repos[0].verdict === 'pass' && keep.every(k => qs.includes(k)) && !qs.some(q => q.startsWith('one: b:c1-F1 (x/old.test.js:3')) && qs.length === 3, JSON.stringify(qs)) }) // the validator already asked about b:c1-F1
 const settled = r => r.repos[0].notes.filter(x => x.includes('is settled'))
 const resumeAt = (r1, x, sc) => go({ ...x, resume: 'run-1', carryForward: r1.carryForward }, { 'one state': () => ({ workstreams: r1.workstreams.filter(w => w.merged).map(w => ({ id: w.id, head: w.validatedSha, merged: true })) }), ...sc })
 await t('1m with two workstreams the earlier-call note scopes the untagged id to its own workstream', async () => {

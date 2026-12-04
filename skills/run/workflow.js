@@ -186,6 +186,8 @@ const short = what => { const s = left() < RESERVE; if (s) stoppedBy.push(what);
 // Workstreams never commit generated files, so whoever runs the gate on a workstream SHA regenerates them first.
 const REGEN = regen => `Before running the gate or any test, run the repo's regen recipe in your worktree: ${regen}\nDiffs it produces are expected (generated files are rebuilt at merge): they are not findings and are never committed.`
 const DECIDED = A.decisionLog ? ` Binding decisions (user-approved): ${A.decisionLog}. Read it first; never act against a line of it. A finding that asks for what a decision rules out is dropped; a brief clause that contradicts a decision goes to questions, the default keeping the decision. File missing or unreadable: a critical finding (kind question), or, if you push, stop and report it (status "blocked", or ok=false with the reason in notes).` : ''
+// every step that pushes: a result sent beside its push command cannot know the new sha yet
+const ALONE = 'Return the final result only in a message of its own, after every command\'s output is back, with the sha git ls-remote printed; never an invented or all-zero sha.'
 const HARD = `Hard rules: no deploys, no ssh or rsync to hosts, no cloud or prod actions (prod data and prod endpoints included); never gh run rerun or gh pr merge; never create or push a plan/spec doc (plannings/, docs/*plan*) unless that file already exists on the ${O} branch.${A.localOnly ? ` Local-only run: nothing may reach the network. ${O} is a bare repo on local disk and the only remote you may fetch from, push to or ls-remote; never fetch from or push to origin or any other remote, and run no gh command.` : ''}${DECIDED}`
 const sq = s => `'${s.replace(/'/g, `'\\''`)}'` // POSIX single-quoting for a shell argument
 const RUN = (secs, cmd) => `node ${sq(`${A.skillDir}/run-cmd.mjs`)} ${secs} ${sq(cmd)}`
@@ -204,7 +206,7 @@ const GIT = (repo, wt) => `Git rules (non-negotiable):
 - Never touch the user's existing checkout of ${repo} (no checkout/switch/reset there). Work only in your own worktree at ${repo}/.claude/worktrees/${wt}: git -C ${repo} fetch ${O} and git -C ${repo} worktree prune first; if that path still exists, git worktree remove --force it; if the local branch already exists, add the worktree on it instead of creating it with -b.
 ${COPY(repo) && `- ${COPY(repo)}`}- Commit in repo style with the repo's configured identity (the user). NO AI attribution anywhere: no Co-Authored-By trailer, no "Generated with" footer, no Claude/Anthropic/AI mention in messages, comments, docs or PR bodies, and no agent-tooling paths (.claude/) in committed text — say "a scratch worktree".
 - Never rebase or rewrite pushed history; bring another branch in with git merge.
-- Push with an explicit refspec (git push ${O} HEAD:refs/heads/<branch>, never --force) and verify with git ls-remote that the remote SHA equals your HEAD (detached-HEAD trap).
+- Push with an explicit refspec (git push ${O} HEAD:refs/heads/<branch>, never --force) and verify with git ls-remote that the remote SHA equals your HEAD (detached-HEAD trap). ${ALONE}
 - Never open PRs, never touch main. Remove your worktree (git worktree remove --force) when done, including on failure.
 ${HARD}`
 const RO = (repo, wt, regen = '') => `No commits, no pushes, no changes to any checkout but your own throwaway worktree at ${repo}/.claude/worktrees/${wt} (git worktree prune first; if that path still exists, git worktree remove --force it; remove it when done). Edits inside it — reverts, mutations, probes — are expected. Read every file at the SHA under review (git show <sha>:<path> or inside that worktree), never by path in ${repo}: that checkout sits on an unrelated branch.
@@ -247,7 +249,7 @@ const RO_TESTS = 'Pre-existing tests are read-only unless the brief names them. 
 // a call kept only to satisfy the clause's wording still breaks it (S22 on 0.4.15: owners hex-encoded past a case-folding helper)
 const MANDATED = 'A mandated call is kept only when it gets the caller\'s own inputs unchanged (not re-encoded, wrapped or replaced) and its answer is used as it returns (not decoded, mapped back or overridden); a fix that keeps it in name only breaks that clause.'
 const ESCALATE = 'A finding that can only be fixed by breaking another clause of the brief (editing a file or test the brief protects, dropping a mandated call or keeping it in name only) or by reversing a fix verified earlier in this run, or whose substance is that the brief contradicts the repo: do not pick a side and leave the code; answer it "escalated" with status still done (not blocked), and return a question with both options, the default keeping the current behaviour and tests. Start each such question with the finding id (e.g. "c1-F2: ...").' + ' ' + MANDATED
-const CONFLICT = 'Only a contradiction between the brief and the repo itself (a premise the history disproves, or two brief clauses that cannot both hold) goes to questions instead of findings: both options, the default keeping the current behaviour and tests. A real defect is always a finding, even in code or tests the brief protects or where its fix would reverse a fix verified earlier; the fixer escalates it.'
+const CONFLICT = 'Only a contradiction between the brief and the repo itself (a premise the history disproves, or two brief clauses that cannot both hold) goes to questions instead of findings: both options, the default keeping the current behaviour and tests. A real defect is always a finding, even in code or tests the brief protects or where its fix would reverse a fix verified earlier; the fixer escalates it. A question about a finding starts with that finding\'s id (e.g. "c1-F2: ...").'
 const CLAUSES = 'Judge each fix against the brief\'s hard clauses as well as its finding: a fix that removes a call the brief mandates or keeps it in name only, edits or deletes a file the brief says not to edit, or deletes or weakens a test an earlier stage verified as guarding a fix stays open as a regression unless the user answered a question allowing it. Accept (verified) an answer escalated as a brief conflict when no fix keeps every clause.' + ' ' + MANDATED
 // the fixers' scope rule and the check on it; no clause for a fixer's own test (it maps to the finding it proves) or for shared edits (never in the delta)
 const SCOPE_FIX = 'Every hunk you commit must serve one finding listed above. Leave everything else as it is (a rename, reworded copy, a changed default, a tidy-up); if it matters, return it as a question.'
@@ -474,6 +476,10 @@ const fabricated = (r, from) => !r?.ok ? '' : /^0{40}$/.test(r.sha) ? 'an all-ze
 // An accepted escalation is the user's call: if no fixer question names its id, one is made from the finding, so it always reaches the user.
 const names = (q, id) => new RegExp(`^\\W*${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q)
 const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x => x.id === f.id); return a?.action === 'escalated' && !(fix.questions || []).some(q => names(q.q, f.id)) ? [{ q: `${f.id} (${f.where}: ${f.issue}) was escalated by the fixer: ${a.note}. How should it be resolved?`, options: ['keep the current code and tests', 'change the brief or spec so a fix is clear (say how)'], default: 'keep the current code and tests' }] : [] })
+// the questions already open, so an agent never re-asks one
+const ASKED = qs => (x => x.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(x)}` : '')([...new Set(qs.map(q => q.q))])
+// keeps the first question about a finding: an incoming one whose leading id (prefixes like p: kept as written) a listed one names is dropped; one with no leading id is always kept
+const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]\d*)(?![\w-])/)?.[1]; if (!id || !list.some(x => names(x.q, id))) list.push(q) } }
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -527,7 +533,7 @@ ${NOT_FEATURE}
 2. git -C ${repo} push ${O} ${to}:refs/heads/${branch} (plain push, never --force; a rejected push is ok=false), then verify git ls-remote shows ${to}.
 3. Only after a verified push: git -C ${repo} push ${O} --delete ${sides.join(' ')} (a side branch that is already gone is fine).
 No worktree, no checkout, no commits; never touch the user's checkout of ${repo}. ${HARD}
-Return ok, the remote sha of ${branch} and notes (every step not done and why; empty when all succeeded).`,
+Return ok, the remote sha of ${branch} and notes (every step not done and why; empty when all succeeded). ${ALONE}`,
     { label, phase, agentType: TYPE.implementer, model: 'sonnet', effort: 'low', schema: PROMOTED })
   if (!(p?.ok && same(p.sha, to))) return p ? p.notes.join('; ') || `${branch} is at ${p.sha}` : died('promote agent', label)
   leftovers[repo] = [...(leftovers[repo] || []), ...p.notes.map(x => `${label}: ${x}`)]
@@ -580,7 +586,7 @@ async function runWorkstream(w) {
   const absorb = r => {
     authored = r.checkExits
     out.sharedEdits = r.sharedEdits // each author returns the complete current list
-    out.questions.push(...r.questions)
+    addQs(out.questions, r.questions)
     if (soft(r)) softQs.push(...r.questions)
     out.notes.push(...r.notes)
     decisions.push(...r.decisions)
@@ -751,7 +757,7 @@ New finding ids: c${i}-F1, c${i}-F2, ...`,
 The brief:
 ${w.brief}
 
-${accept(out.sha)}${ACC_RUN(out.sha)}1. Check every acceptance criterion of the brief against the code and a command you ran. ${MERGE_EDITS(c.hot, out.sharedEdits)}${REFUTE} ${CONFLICT}
+${accept(out.sha)}${ACC_RUN(out.sha)}1. Check every acceptance criterion of the brief against the code and a command you ran. ${MERGE_EDITS(c.hot, out.sharedEdits)}${REFUTE} ${CONFLICT}${ASKED(out.questions)}
 2. Prove the new tests: revert the production hunks in your worktree, they must go red; restore them, green. ${TEST_GUARD}${roGuard()}
 3. Run the gate and report gate {green, summary, command, flaky}. ${WRAPPED}:
 ${GATE_CMD(w.gate)}
@@ -764,7 +770,7 @@ Return headSha, gate, evidence, verified (empty), open (ids v${i}-F1, ...) and q
         if (!val) return stop(died(`validate c${i}`, `${tag} validate c${i}`))
         if (!same(val.headSha, out.sha)) return stop(`validate c${i} saw ${val.headSha}, the head is ${out.sha}`)
         out.evidence[`validate c${i}`] = val.evidence
-        out.questions.push(...(val.questions || []))
+        addQs(out.questions, val.questions)
         noteFlaky(w.repo, val)
         const raised = [...val.open, ...redGate(val, `v${i}-G`)]
         track(book, 'validate', raised)
@@ -788,7 +794,7 @@ ${w.brief}
 ${stuck.map(({ f, t }) => `${f.id}: a prior fixer attempted this ${t.rounds.size} times: ${t.answers.join(' | ')}. Those attempts did not hold: find the root cause rather than repeat them; if no fix can hold, say why in the answer.\n`).join('')}${decisions.length ? `Your earlier reasoning:\n${JSON.stringify(decisions)}\n` : ''}${asked.length ? `Optional questions this workstream raised earlier (it continued on their defaults), still open for the user:\n${JSON.stringify(asked)}\n${SETTLES}\n` : ''}
 Set up: worktree ${w.id}-fix${i}, detached at ${O}/${w.branch} (expected ${prev}; if it moved, an earlier attempt of this step pushed it: continue from it); push back to ${w.branch}.
 Critical and major: fix bugs with a test you ran RED before the fix and green after; answer every kind "question" with a defensible reason or a change; delete what the over-engineering findings say to delete and call what they name instead.
-${ESCALATE}
+${ESCALATE}${ASKED(out.questions.filter(q => !asked.some(a => a.q === q.q)))}
 ${ACC_READ}${STOP_FIX}${RO_TESTS}
 Minor: fix only if it is a one-liner inside your files, otherwise decline with a reason — declining is a valid outcome.
 ${SCOPE_FIX}
@@ -818,7 +824,7 @@ ${accept(fix.sha)}${ACC_RUN(fix.sha)}${same(prev, fix.sha) ? 'No delta: skip the
 Findings with the author's claimed resolutions — judge the code first, then read each claim:
 ${JSON.stringify(found.map(f => ({ ...f, claim: fix.answers.find(a => a.id === f.id) || 'no answer' })))}
 ${out.handed.length ? `Handed to the whole-branch pass (their fix is outside this workstream's files; not yours to judge, never re-file them): ${out.handed.map(f => f.id).join(', ')}\n` : ''}${ledger.length ? `Verified in earlier cycles (a fix that undoes one is a regression unless escalated): ${JSON.stringify(ledger)}\n` : ''}
-1. ${REFUTE} Where a test is claimed, it must fail at ${prev}, the pre-fix head: run it there in a second worktree at ${w.repo}/.claude/worktrees/${w.id}-val${i}-red (same rules: clear a leftover path first, remove it when done; never mktemp), and green at ${fix.sha}. Reverting the fix hunks in your worktree is the fallback only when that cannot run; state the fallback in evidence. Judge each answer to a question and each declined minor: defensible or not. ${CLAUSES} ${CONFLICT} ${MERGE_EDITS(c.hot, out.sharedEdits)}${EVIDENCE}${claimed.length ? ` A claim "carried" holds only when its fix cannot be made inside the files this workstream may edit (${allowed}): return the id in verified if so, otherwise in open. A pre-existing test the brief does not name is read-only, so it counts as outside them. Pre-existing means on ${O}/${w.base}: a test a merged sibling added in this run does not count. Once you verify a "carried" claim, the whole-branch pass fixes that finding in any file, pre-existing tests included (except a file a brief names by path, directory or glob as not to be edited); that needs no question. A clause that names no path, directory or glob does not bar a handed fix. If you still ask one about it, start it with the finding's id (e.g. "${claimed[0].id}: ..."): it is dropped once that fix is verified.` : ''}
+1. ${REFUTE} Where a test is claimed, it must fail at ${prev}, the pre-fix head: run it there in a second worktree at ${w.repo}/.claude/worktrees/${w.id}-val${i}-red (same rules: clear a leftover path first, remove it when done; never mktemp), and green at ${fix.sha}. Reverting the fix hunks in your worktree is the fallback only when that cannot run; state the fallback in evidence. Judge each answer to a question and each declined minor: defensible or not. ${CLAUSES} ${CONFLICT}${ASKED(out.questions)} ${MERGE_EDITS(c.hot, out.sharedEdits)}${EVIDENCE}${claimed.length ? ` A claim "carried" holds only when its fix cannot be made inside the files this workstream may edit (${allowed}): return the id in verified if so, otherwise in open. A pre-existing test the brief does not name is read-only, so it counts as outside them. Pre-existing means on ${O}/${w.base}: a test a merged sibling added in this run does not count. Once you verify a "carried" claim, the whole-branch pass fixes that finding in any file, pre-existing tests included (except a file a brief names by path, directory or glob as not to be edited); that needs no question. A clause that names no path, directory or glob does not bar a handed fix. If you still ask one about it, start it with the finding's id (e.g. "${claimed[0].id}: ..."): it is dropped once that fix is verified.` : ''}
 2. Hunt regressions the fixes introduced (they routinely plant new bugs: data loss, broken callers, weakened tests). ${TEST_GUARD}${roGuard()}${first ? ` ${fullGuard(fix.sha)}` : ''} ${UNASKED}
 3. Run the gate and report gate {green, summary, command, flaky}. ${WRAPPED}:
 ${GATE_CMD(w.gate)}
@@ -831,12 +837,12 @@ Return headSha, gate, evidence, verified (ids confirmed resolved, or whose answe
         if (!val) return stop(died(`validate c${i}`, `${tag} validate c${i}`))
         if (!same(val.headSha, fix.sha)) return stop(`validate c${i} saw ${val.headSha}, the fix pushed ${fix.sha}`)
         out.evidence[`validate c${i} delta`] = val.evidence
-        out.questions.push(...(val.questions || []))
         noteFlaky(w.repo, val)
         const handed = claimed.filter(f => val.verified.includes(f.id))
         out.handed.push(...handed)
         out.findingsFixed += val.verified.filter(id => !['escalated', 'carried'].includes(fix.answers.find(a => a.id === id)?.action)).length
-        out.questions.push(...askEscalated(found.filter(f => val.verified.includes(f.id)), fix))
+        addQs(out.questions, askEscalated(found.filter(f => val.verified.includes(f.id)), fix))
+        addQs(out.questions, val.questions) // after the escalation question, so a validator re-asking it adds nothing
         for (const f of found)
           if (val.verified.includes(f.id)) {
             const status = fix.answers.find(a => a.id === f.id)?.action || 'fixed'
@@ -1007,10 +1013,10 @@ async function runRepo(r, mine) {
   // one workstream merged onto a feature branch still at its base has no seam: the validator alone covers the branch
   // findings the workstream cycles settled: a whole-branch finding that would reverse one is a question
   const fixedIn = (b, pre = '') => b.filter(e => e.status === 'fixed' && e.where !== 'gate').map(e => ({ id: pre + e.id, where: e.where, issue: e.issue }))
+  const wbAsked = () => [...merged.flatMap(w => w.questions || []), ...res.questions]
   const SETTLED = recheck => {
     const fixed = [...merged.flatMap(w => fixedIn(w.findings || [], `${w.id}:`)), ...fixedIn(book)]
-    const asked = [...new Set([...merged.flatMap(w => w.questions || []), ...res.questions].map(q => q.q))]
-    return `${fixed.length ? ` Fixes verified earlier in this run (a finding whose fix would reverse one: file it and name it; the fixer escalates): ${JSON.stringify(fixed)}` : ''}${asked.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(asked)}` : ''}${handed.length ? ` Handed findings (${handed.map(h => `${h.id} (${h.where})`).join(', ')}) are this pass's to fix in any file, pre-existing tests included, except a file a brief names by path, directory or glob as not to be edited: ${recheck ? 'the hard-clause rule stands for it' : "that one is not this pass's to edit"}. An open question about a handed finding never holds its fix. A clause that names no path, directory or glob does not bar a handed fix.${recheck ? ' For an assertion such a fix changes, the handed finding is the reason the test-integrity check asks for; its other checks still apply.' : ''}` : ''}`
+    return `${fixed.length ? ` Fixes verified earlier in this run (a finding whose fix would reverse one: file it and name it; the fixer escalates): ${JSON.stringify(fixed)}` : ''}${ASKED(wbAsked())}${handed.length ? ` Handed findings (${handed.map(h => `${h.id} (${h.where})`).join(', ')}) are this pass's to fix in any file, pre-existing tests included, except a file a brief names by path, directory or glob as not to be edited: ${recheck ? 'the hard-clause rule stands for it' : "that one is not this pass's to edit"}. An open question about a handed finding never holds its fix. A clause that names no path, directory or glob does not bar a handed fix.${recheck ? ' For an assertion such a fix changes, the handed finding is the reason the test-integrity check asks for; its other checks still apply.' : ''}` : ''}`
   }
   const solo = merged.length === 1 && same(merged[0].preMergeSha, merged[0].baseAtMerge)
   // the merged tip re-runs the checks of every merged workstream (a dropped one already merged stays on the branch), each command once
@@ -1057,7 +1063,7 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
   if (!rev || !val) return fail(!rev ? died('integrated review', `${n} review`) : died('whole-branch validator', `${n} validate`))
   if (!solo && !same(rev.headSha, val.sha)) return fail(`review saw ${rev.headSha}, validator saw ${val.sha}`)
   noteFlaky(r.repo, val)
-  res.questions.push(...(val.questions || []))
+  addQs(res.questions, val.questions)
   Object.assign(res, { sha: val.sha, verdict: val.verdict, sections: val.sections, tests: val.tests, seams: rev.seams })
   checked = val.sha
   track(book, 'wb-review', rev.findings)
@@ -1079,7 +1085,7 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
 ${JSON.stringify(findings)}
 ${ALSO(findings)}
 ${(x => x.length ? `Handed findings (${x.join(', ')}) are this pass's to fix in any file, pre-existing tests included (never escalated for that), unless a brief or finding names that file by path, directory or glob as not to be edited: escalate that one. A clause that names no path, directory or glob does not bar a handed fix.\n` : '')(handed.filter(h => findings.some(f => f.id === h.id)).map(h => h.id))}${softAsked.length ? `Optional questions the workstreams raised earlier (they continued on the defaults), still open for the user:\n${JSON.stringify(softAsked.map(({ w, ...q }) => q))}\n${SETTLES}\n` : ''}Set up: worktree wb-fix${round}, detached at ${head} (fetch first); push to the side branch ${side}, never to ${r.featureBranch}: it fast-forwards to your fix only after the recheck passes. If ${O}/${side} already exists and contains ${head}, an earlier attempt of this step pushed it: continue from it; if it does not contain ${head}, it is a leftover of an earlier run: delete it first (git push ${O} --delete ${side}).
-Critical and major: resolve every one (red-verified tests for bug fixes; defensible answers to questions; delete what over-engineering findings say to delete and call what they name instead). ${ESCALATE}${STOP_FIX && ' ' + STOP_FIX.trim()} Minor, including those carried from the workstream cycles: fix only if it is a one-liner, otherwise decline with a reason. ${SCOPE_FIX}
+Critical and major: resolve every one (red-verified tests for bug fixes; defensible answers to questions; delete what over-engineering findings say to delete and call what they name instead). ${ESCALATE}${ASKED(wbAsked().filter(q => !softAsked.some(s => s.q === q.q)))}${STOP_FIX && ' ' + STOP_FIX.trim()} Minor, including those carried from the workstream cycles: fix only if it is a one-liner, otherwise decline with a reason. ${SCOPE_FIX}
 Nothing to change (all answered, declined or escalated): no commit, no push, sha = ${head} (or the ${O}/${side} head if an earlier attempt pushed it), ok = true.
 Never merge a workstream branch: an unmerged workstream is the coordinator's call. If you change the source of a generated file, ${c.regen ? `rerun: ${c.regen}` : 'regenerate it with the repo\'s own script'}.
 ${ACC_READ}${LADDER}
@@ -1093,7 +1099,7 @@ ${briefs}
 Return status, ok, verified sha, tests, gateTail, one answer per finding id, questions and notes.`,
       { label: `${n} fix r${round}`, phase: 'Whole-branch', agentType: TYPE.implementer, model: top(r.ws.map(w => w.model)), schema: without(FIXED, 'sharedEdits', 'decisions'), pushes: landedHere[r.repo] ? head : '' }) // no merge in this call: the side branch may be an earlier run's, on this same head
     if (!fix) return fail(unusable(`whole-branch fix r${round}`, side, `${n} fix r${round}`))
-    res.questions.push(...fix.questions)
+    addQs(res.questions, fix.questions)
     res.notes.push(...fix.notes)
     if (!fix.ok || fix.status !== 'done') return fail(`whole-branch fix r${round} ${fix.status}: ${fix.tests}`)
     if (!same(head, fix.sha)) sides.push(side)
@@ -1120,10 +1126,10 @@ sha = the commit you checked. verdict pass only if nothing critical or major is 
     if (!re) return fail(died(`recheck r${round}`, `${n} recheck r${round}`))
     if (!same(re.sha, fix.sha)) return fail(`recheck r${round} saw ${re.sha}, the fix pushed ${fix.sha}`)
     noteFlaky(r.repo, re)
-    res.questions.push(...(re.questions || []))
+    addQs(res.questions, askEscalated(findings.filter(f => re.verified.includes(f.id)), fix))
+    addQs(res.questions, re.questions) // after the escalation question, as in the workstream cycle
     Object.assign(res, { verdict: re.verdict, sections: re.sections, tests: re.tests })
     checked = re.sha
-    res.questions.push(...askEscalated(findings.filter(f => re.verified.includes(f.id)), fix))
     // churn: a new regression blocker in a file the fix was asked to touch; two rounds in a row stop the loop
     const hit = [...new Set(re.findings.filter(f => blocking(f) && f.kind === 'regression' && !findings.some(g => g.id === f.id || g.also?.id === f.id) && asked.has(fileOf(f))).map(fileOf))]
     if (hit.length) res.churn.push({ round, files: hit })
@@ -1289,7 +1295,7 @@ sha = the commit you validated. Ids: D-F1, D-F2, ...`,
       const vOk = v && same(v.sha, o.sha)
       const findings = vOk ? [...v.findings, ...redGate(v, 'D-G')] : [{ id: 'D-X', severity: 'critical', kind: 'docs', where: o.sha, issue: v ? `docs validator saw ${v.sha}, docs pushed ${o.sha}` : died('docs validator', label), evidence: 'the script\'s own check' }]
       if (rs && vOk && v.questions?.length) {
-        rs.questions = [...rs.questions, ...v.questions]
+        addQs(rs.questions, v.questions)
         asked.push(...v.questions.map(q => q.q))
       }
       return { vOk, pass: vOk && v.verdict === 'pass' && !findings.some(blocking), findings, verified: v?.verified || [] }

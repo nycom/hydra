@@ -107,7 +107,7 @@ await t('2d (control) with no open question the fix prompt says nothing about se
 await t('2e (control) a validator\'s brief-conflict question is never offered to the fixer to settle: it stays the user\'s', async () => {
   const conflict = Q('the brief and the repo disagree on the field name')
   const { r, prompts } = await go({ cycles: 1, workstreams: [ws('a')] }, { 'a validate c1': (p, k) => k === 1 ? { open: [F('v1-F1')], questions: [conflict] } : { verified: ['v1-F1'] }, 'a fix c1': () => ({ settles: ['Q1'] }) })
-  assert(prompts['a fix c1'] && !prompts['a fix c1'].includes(conflict.q), 'not listed')
+  assert(prompts['a fix c1'] && !prompts['a fix c1'].includes(`"q":${JSON.stringify(conflict.q)}`), 'not listed')
   assert(r.questions.some(q => q.q === `a: ${conflict.q}`), JSON.stringify(r.questions)) })
 
 await t('2f a settle the delta validator rejects is not applied: fix c2 reverts, the question stays and is offered again', async () => {
@@ -123,7 +123,7 @@ await t('2g an escalation question is never offered as settleable: a later settl
     'a fix c1': () => ({ answers: [{ id: 'c1-F1', action: 'escalated', note: 'brief vs repo' }, { id: 'c1-F2', action: 'fixed', note: 'n' }], questions: [esc] }),
     'a validate c1': () => ({ verified: ['c1-F1'], open: [F('c1-F2', 'major', 'y.py:4')] }), 'a validate c2': () => ({ verified: ['c1-F2'] }),
     'a fix c2': () => ({ settles: ['Q1'] }) })
-  assert(prompts['a fix c2'] && !prompts['a fix c2'].includes(esc.q), 'not listed')
+  assert(prompts['a fix c2'] && !prompts['a fix c2'].includes(`"q":${JSON.stringify(esc.q)}`), 'not listed')
   assert(r.questions.some(q => q.q === `a: ${esc.q}`), JSON.stringify(r.questions)) })
 
 // ---- 3. the whole-branch fixer can settle a workstream's open soft-block question ----

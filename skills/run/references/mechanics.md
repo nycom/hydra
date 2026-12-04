@@ -100,7 +100,9 @@ discards a new commit whose `gateTail` is nothing but a placeholder word ("place
 prints one word or nothing. "New" = the sha differs from the head the step was given, on
 attempt 1 of a call that is not a resume and, for a whole-branch fix, in a call that merged
 something. A fixer that changed nothing runs no gate and says so; it is never redone. An empty sha keeps its sha repair. Not covered: the merge
-and docs steps, whose results later checks compare.
+and docs steps, whose results later checks compare. Every step that pushes is told to return its result
+in a message of its own, after every command's output is back, with the sha `ls-remote` printed: a
+result sent beside the push command cannot know the new sha.
 **A gate that never ran is a dead attempt:** every gate report carries
 `command`, the exact gate command(s) the agent ran at that head in that step.
 In a step whose prompt carries a gate (both workstream validators, the
@@ -126,10 +128,12 @@ back, breaks its clause; fixers and validators are told so), answers it `escalat
 `done`, not `blocked`) and returns a question with both options (default: keep
 the current behaviour and tests). The next validator accepts that answer when
 no fix keeps every clause. An accepted escalation never counts in
-`findingsFixed`, and its ledger entry stays `open`. Fixers start each
-escalation question with the finding id; for every accepted escalation that no
-fixer question names, the script writes one from the finding and the fixer's
-note, so each one reaches the user. A critical or major escalation accepted in
+`findingsFixed`, and its ledger entry stays `open`. Fixers and validators
+start a question about a finding with its id, and a workstream's or repo's
+questions keep only the first one that starts with a given id (one with no
+leading id is always kept); for every accepted escalation that no question
+names, the script writes one from the finding and the fixer's note, so each
+one reaches the user. A critical or major escalation accepted in
 a workstream's cycles holds its merge. No further cycle runs once nothing
 else blocks, and the workstream stops before the (re-)merge as a block with a
 `decision` (`<skill dir>/references/questions-and-resume.md`). A later
@@ -139,8 +143,9 @@ itself (a premise the history disproves, or two clauses that cannot both hold)
 goes straight into a validator's own `questions` (both workstream validators,
 the whole-branch validator, each recheck). The fix validator sees the findings
 verified in earlier cycles. The whole-branch validator and rechecks see the
-fixes verified earlier in the run (`fixed` only, never a gate) and the
-questions already with the user, which they never re-ask.
+fixes verified earlier in the run (`fixed` only, never a gate). Every
+validator and fixer is shown the questions already open for its workstream or
+repo, which it never re-asks.
 The fix validator and each recheck carry the brief and judge every fix against
 its hard clauses: a fix that drops a mandated call or keeps it in name only, edits or deletes a
 do-not-edit file, or deletes or weakens a test an earlier stage verified as

@@ -176,7 +176,7 @@ test('preflight', par, async t => {
         for (const sc of ['S22', 'S23']) await fails(sc, new RegExp(`FAIL .*forced steps[^]*alpha-report ${step.replace('${i}', '1')}: .*no such step`), { root })
       } }],
     ['a script whose fixer no longer escalates a brief conflict into a question is caught (S22)', async () => {
-      const root = plugin(d => edit(d, 'skills/run/workflow.js', '        out.questions.push(...askEscalated(found.filter(f => val.verified.includes(f.id)), fix))\n', ''))
+      const root = plugin(d => edit(d, 'skills/run/workflow.js', '        addQs(out.questions, askEscalated(found.filter(f => val.verified.includes(f.id)), fix))\n', ''))
       await fails('S22', /FAIL the fixer gets c1-F1[^]*no question on c1-F1/, { root }) }],
     ['a script that merges on a held brief-conflict question is caught (S22)', async () => {
       const root = plugin(d => edit(d, 'skills/run/workflow.js', '    if (held.size) {\n', '    if (false) {\n'))
