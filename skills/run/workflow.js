@@ -1279,18 +1279,19 @@ ${GIT(d.repo, 'docs-sync')}`,
     if (rs && !same(o.baseSha, rs.sha)) return { ...o, verdict: 'fail', findings: [{ id: 'D-X', severity: 'critical', kind: 'docs', where: o.sha, issue: `docs started from ${o.baseSha}, but the whole-branch pass validated ${rs.sha}`, evidence: 'the script\'s own check' }] }
     // The docs commit becomes the repo's finalSha only once its own read-only validator passes it.
     const docsValidate = async (o, label) => {
+      const canAsk = edits.length || minors.length || asked.length // read per call: the first validation's questions join asked
       const v = await step(
         `Validate the docs-sync commits on ${d.repo}, branch ${d.featureBranch}: git fetch${FETCH}, then ${o.baseSha}..${o.sha} on the side branch ${side}. They land after every other check: on a pass they are fast-forwarded onto ${d.featureBranch} and become its head. ${REFUTE}
 Sections (verdict per section):
 1. Every changed doc line against the code it describes, at these pinned heads:
-${PINS}${limits && `\n${limits} A docs change that extends or rewords such a line which was not false at ${o.baseSha} is always a finding: major, kind docs, never a question.`}${minors.length ? `\nOpen minors in doc files this sync was asked to fix: ${JSON.stringify(minors)}. Return in verified each id whose issue no longer holds at this head. One that still holds stays off verified; it is not a finding by itself and does not fail the verdict.` : ''}${edits.length || minors.length ? `\nA line of this range that the code refutes is always a finding, never a question, whatever minor, limit or asked question names it. A finding about the docs that only the user can settle (the code does not decide it, or a limit bars the fix) goes to questions, never to findings, and does not fail the verdict: both options, the default keeping the docs as they are at this head.${asked.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(asked)}` : ''}` : ''}
+${PINS}${limits && `\n${limits} A docs change that extends or rewords such a line which was not false at ${o.baseSha} is always a finding: major, kind docs, never a question.`}${minors.length ? `\nOpen minors in doc files this sync was asked to fix: ${JSON.stringify(minors)}. Return in verified each id whose issue no longer holds at this head. One that still holds stays off verified; it is not a finding by itself and does not fail the verdict.` : ''}${canAsk ? `\nA line of this range that the code refutes is always a finding, never a question, whatever minor, limit or asked question names it. A finding about the docs that only the user can settle (the code does not decide it, or a limit bars the fix) goes to questions, never to findings, and does not fail the verdict: both options, the default keeping the docs as they are at this head.${ASKED(asked.map(q => ({ q })))}` : ''}
 2. Knowledge graph, if touched: GRAPH_REPORT.md line 1 is the repo name; only the four graphify files are committed.
 3. ${HYGIENE(`${o.baseSha}..${o.sha}`, d.repo)}
 4. ${gate ? `Run the gate and report gate {green, summary, command, flaky}. ${WRAPPED}:\n${GATE_CMD(gate)}\n${GREEN(knownRed, d.repo)} ${FLAKY}` : 'No gate: gate {green: true, summary: "no gate", command: "", flaky: []}.'}
 ${RO(d.repo, 'docs-val')}
 ${SEV}
 sha = the commit you validated. Ids: D-F1, D-F2, ...`,
-        { label, phase: 'Docs sync', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: edits.length || minors.length ? RECHECK : VERDICT, gated: !!gate })
+        { label, phase: 'Docs sync', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: canAsk ? RECHECK : VERDICT, gated: !!gate })
       noteFlaky(d.repo, v)
       const vOk = v && same(v.sha, o.sha)
       const findings = vOk ? [...v.findings, ...redGate(v, 'D-G')] : [{ id: 'D-X', severity: 'critical', kind: 'docs', where: o.sha, issue: v ? `docs validator saw ${v.sha}, docs pushed ${o.sha}` : died('docs validator', label), evidence: 'the script\'s own check' }]
