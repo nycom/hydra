@@ -2,6 +2,11 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.22 (2026-12-05)
+
+- The coordinator's `progress` call gives each task its workstream's `model` beside the unchanged `tier`, so savvy-progress 1.5.0 or later shows a Sonnet workstream as Sonnet. Before, the panel showed it as the medium tier's "Opus · medium". An older savvy-progress ignores the field and shows the tier's model as before. The tier words (`careful` for opus, `medium` for sonnet) are unchanged.
+- The default prompts are unchanged.
+
 ## 0.4.21 (2026-12-05)
 
 - The coordinator writes `{"runId", "carryForward"}` to `<run dir>/state.json` after every Workflow return that carries `carryForward`, and reads it back when a resume, or a `stage: "wholeBranch"` re-run, needs a result that has left its context (`runId` fills both `resumeFromRunId` and `resume`). A `wholeBranch` result has no `carryForward` and leaves the file as it is. Before, `carryForward` lived only in the coordinator's context, so a compaction or a crashed session lost the findings ledgers, handed findings and passed whole-branch passes, and a resume without it could let a handed major pass. A resume without `carryForward` now logs where to take it from. The `carryForward` shape and the resume args are unchanged.

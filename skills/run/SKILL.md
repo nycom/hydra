@@ -262,10 +262,11 @@ A gate must not pipe into `head`, `grep -q` or any
 reader that exits early: the writer gets SIGPIPE (exit 141) and the gate reads red;
 use `tail`, or redirect to a file. The script rejects the first two.
 
-**Progress panel** (when `mcp__savvy-progress__*` exists; skip silently
-otherwise). Before the first Workflow call: `progress` with `title`, `total` =
+**Progress panel** (if `mcp__savvy-progress__*` exists; else skip silently).
+Before the first Workflow call: `progress` with `title`, `total` =
 workstreams, `phase: "delegate"`, one task per workstream, its `title` the
-workstream id verbatim (`tier`: `careful` for opus, `medium` for sonnet). Never
+workstream id verbatim (`tier`: `careful` for opus, `medium` for sonnet; `model`:
+its model). Never
 name a workstream exactly like its repo directory or `health`; an id that is
 another id plus a word is matched by the longest title. A rejected merge is
 ticked at once, and only a newer savvy-progress takes the tick back when that
@@ -277,7 +278,7 @@ is unmerged or a `humanCheck` or block decision is pending, `phase: "review"` wh
 fix-ups and `wholeBranch` re-runs remain, `phase: "close"` on the final return; only
 the enum plan | design | delegate | review | close. Send `finished: true` once,
 after the last return, when nothing is left to re-run, even if the panel
-finished itself (it never does with a dropped or unmerged workstream). A
+finished (it never does with a dropped or unmerged workstream). A
 dropped workstream: lower `total` by the dropped count and leave it out of
 `tasks`; never lower `done`.
 

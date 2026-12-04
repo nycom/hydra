@@ -70,6 +70,8 @@ To replace one, put an agent with the bare name (`implementer`, `reviewer` or `v
 
 Optional, for per-worker step bars in a progress mod that offers a step tool: replace the three agents with your own, add that tool to their `tools:` lists, then pass `stepTool` (see `skills/run/references/args-and-sizing.md`).
 
+With savvy-progress 1.5.0 or later the panel's planned rows show each workstream's own model (Sonnet or Opus); an older version shows the tier's model.
+
 ## A minimal run
 
 Give the skill a plan:
