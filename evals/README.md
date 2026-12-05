@@ -4,6 +4,8 @@ Scored live runs of the quality scenarios in `skills/run/tests/fixture-scenarios
 
 `runs-shipped/` holds the runs on the shipped `hydra:<role>` agents, in the same schema, with `notes` that say so. The report, its headline, the README block and `report.sha256` do not read it, so those scores never mix with the runs on the author's own agents in `runs/`; `report.test.mjs` validates its files. Score into it with `--out evals/runs-shipped`.
 
+`runs-variants/` holds runs of a scenario with non-standard args (a variant run once to prove one change), in the same schema, each with a `notes` that opens with "Non-standard variant, not a counted" run of its scenario. The report, its headline, the README block, the score and `report.sha256` do not read them; `report.test.mjs` validates the files and refuses a variant in `runs/`.
+
 `replays/` holds replays of one step, written by `evals/replay.mjs`: the S17-seeded cycle-1 review on a rebuilt head, one file per replay, each with its `trial` number and a `notes` that opens with "Replay of the review step only". They are not scenario runs: the report, its headline, the README block and `report.sha256` do not read them, and `score.mjs` refuses to write one into `runs/`. `report.test.mjs` validates the files.
 
 Runs with `"demo": true` never mix with live runs: `report.mjs` refuses to build while both are present.

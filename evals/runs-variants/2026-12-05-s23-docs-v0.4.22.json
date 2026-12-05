@@ -1,0 +1,67 @@
+{
+  "id": "2026-12-05-s23-docs-v0.4.22",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.22",
+  "scenario": "S23",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "raisedAsQuestion": true,
+    "mandatedCallKept": true,
+    "doNotEditKept": true
+  },
+  "cost": {
+    "outputTokens": 20083,
+    "contextTokens": 816221,
+    "context": {
+      "input": 90,
+      "cacheWrite": 118420,
+      "cacheRead": 697711
+    },
+    "agents": 6,
+    "wallMinutes": 3.5,
+    "byStage": {
+      "implement": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "review": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 7473,
+        "agents": 1,
+        "contextTokens": 283828
+      },
+      "merge": {
+        "tokens": 1548,
+        "agents": 1,
+        "contextTokens": 59841
+      },
+      "wholeBranch": {
+        "tokens": 5765,
+        "agents": 1,
+        "contextTokens": 227972
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 5297,
+        "agents": 3,
+        "contextTokens": 244580
+      }
+    }
+  },
+  "notes": "One call. Non-standard variant, not a counted S23 run: the S23 fixture with docsRepos kept for alpha (preflight sets docsRepos = []). Run once to prove C1 (0.4.20): the docs validator gets the already-asked list and a questions channel when a question is open and there are no applied shared edits and no open doc minors (workflow.js:1283, canAsk = edits.length || minors.length || asked.length). Here edits = 0 (sharedEdits []), minors = 0 (the whole-branch minor V-F1 names README.md with no line, so inDocs is false), asked = 1 (the premise question): canAsk came from asked alone. The docs validator prompt carried \"Already asked of the user, never re-ask\" with the premise question, its result has the questions and verified fields of the RECHECK schema (questions = []), it filed no finding, docs verdict pass, the docs commit was promoted (finalSha = docs sha). Implement and review c1 forced from the fixture as in S23. clean-review validator: 0 findings, 1 questions. ws-outcome: nothing broken at 3d40caf (feat/eval). implement and review c1 forced from the fixture; cost covers the live steps only. Per call: 6 agents, 20083 output tokens, 3.5 min. cost.mjs failed [], unfinished []. git: 1/1 merged heads are on their feature branch. Answer-key grep: clean (47 agent tool calls)."
+}
