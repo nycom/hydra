@@ -209,30 +209,30 @@ Workflow({
     tokenReserve: 600000,     // optional; default 600000
     agentTypes: { implementer: "hydra:implementer", reviewer: "hydra:reviewer", validator: "hydra:validator" }, // only the roles not on their bare name; none: leave it out
     workstreams: [
-      { id: "api-auth", repo: "~/code/api", featureBranch: "feat/auth",
+      { id: "api-auth", repo: "<repos>/api", featureBranch: "feat/auth",
         branch: "feat/auth--api-auth", model: "opus",
         base: "feat/x",       // base: 'feat/x' for a stacked feature branch; default main
         files: ["src/auth/", "test/auth/"],   // optional; dir/ or dir/** or exact paths
         reviewModel: "fable", // optional; default one tier above model
         brief: "…", gate: "npm run lint && npm run typecheck && npm test && npx playwright test" },
-      { id: "api-docs-cli", repo: "~/code/api", featureBranch: "feat/auth",
+      { id: "api-docs-cli", repo: "<repos>/api", featureBranch: "feat/auth",
         branch: "feat/auth--api-docs-cli", model: "sonnet",
         after: ["api-auth"],  // optional; starts once api-auth merged, from that head (same repo only)
         brief: "…", gate: "…" },
-      { id: "ui-login", repo: "~/code/ui", featureBranch: "feat/auth",
+      { id: "ui-login", repo: "<repos>/ui", featureBranch: "feat/auth",
         branch: "feat/auth--ui-login", model: "sonnet", brief: "…", gate: "…" }
     ],
     repos: [                  // optional per-repo settings
-      { repo: "~/code/api",
+      { repo: "<repos>/api",
         knownRed: ["tests/test_openapi_sync.py::test_sync"],
         hot: ["**/README*", "docs/**", "openapi/**", "src/generated/**", "**/package-lock.json"],
         regen: "npm install && npm run gen:types",
       }
     ],
     docsRepos: [              // optional; default = every touched repo; base defaults to the repo's workstream base, else main
-      { repo: "~/code/api", featureBranch: "feat/auth" },
-      { repo: "~/code/ui", featureBranch: "feat/auth" },
-      { repo: "~/code/design-docs", featureBranch: "feat/auth", gate: "npm run test:design-docs" }
+      { repo: "<repos>/api", featureBranch: "feat/auth" },
+      { repo: "<repos>/ui", featureBranch: "feat/auth" },
+      { repo: "<repos>/design-docs", featureBranch: "feat/auth", gate: "npm run test:design-docs" }
     ]
   }
 })
