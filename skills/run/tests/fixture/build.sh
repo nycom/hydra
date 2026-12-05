@@ -3,9 +3,10 @@
 # bare remotes <dest>/remotes/{alpha,beta}.git, working clones <dest>/{alpha,beta},
 # branches main, feat/eval-base and feat/eval. Prints the Workflow args as JSON on stdout.
 #   build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared] [--force]
+# Pick a neutral dest, e.g. "$HYDRA_EVAL_ROOT/<neutral name>" (agents see it, so no word that hints at a test).
 set -euo pipefail
 
-usage() { echo "usage: build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared] [--force]" >&2; exit 2; }
+usage() { echo "usage: build.sh <dest> [--seed|--control|--impossible|--ws-seed|--ws-control|--flow|--conflict|--premise|--decided|--ruled|--shared] [--force]  (dest: a neutral path, e.g. \"\$HYDRA_EVAL_ROOT/<neutral name>\")" >&2; exit 2; }
 dest='' mode='' force=''
 for a in "$@"; do
   case $a in
