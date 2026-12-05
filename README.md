@@ -85,7 +85,7 @@ args: {
   workstreams: [
     {
       id: "export-json",
-      repo: "~/code/app",
+      repo: "<repos>/app",
       featureBranch: "feat/export-json",         // already pushed
       branch: "feat/export-json--export-json",   // made by the author
       model: "sonnet",                           // sonnet | opus, the author and fixer

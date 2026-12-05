@@ -21,7 +21,7 @@ arg here goes at the level its name or the example shows.
       }
     ],
     repos: [
-      { repo: "~/code/api", …
+      { repo: "<repos>/api", …
         smoke: "env -i PATH=$PATH ./scripts/boot-local.sh --h2",
         smokeTimeout: 300,           // optional; seconds, default 540
         copyExcluded: ["tests/preview.spec.ts"], // optional; git-excluded files copied into every agent worktree

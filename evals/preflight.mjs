@@ -3,6 +3,7 @@
 // (in throwaway clones), and writes the call-1 workflow.js and args.json into the run dir. A scenario with a run-local fault gets
 // workflow-fault.js beside them; S22, S23, S27 and S28 run only that copy, and the output says so.
 //   node evals/preflight.mjs <scenario> <dest> --version X.Y.Z [--skill-dir DIR] [--run-dir DIR] [--skip-checks]
+// Without --run-dir the run dir is a new run-* folder in $HYDRA_EVAL_ROOT when set, else in the OS temp dir.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -489,7 +490,7 @@ await check('what the run executes is committed', () => {
 })
 await check('run dir is free', () => {
   if (opt.values['run-dir']) fs.mkdirSync(c.runDir = path.resolve(opt.values['run-dir']), { recursive: true })
-  else c.runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-'))
+  else { const root = path.resolve(process.env.HYDRA_EVAL_ROOT || os.tmpdir()); fs.mkdirSync(root, { recursive: true }); c.runDir = fs.mkdtempSync(path.join(root, 'run-')) }
   for (const f of ['workflow.js', 'args.json', ...Object.keys(sc.files || {})]) assert.ok(!fs.existsSync(path.join(c.runDir, f)), `${c.runDir} already holds ${f}: one run dir per run`)
   return c.runDir
 })

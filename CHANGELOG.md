@@ -2,6 +2,13 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.26 (2026-12-05)
+
+- The run dir has a default home: `$HYDRA_RUN_ROOT/<YYYY-MM-DD>-<slug>` when the `HYDRA_RUN_ROOT` environment variable is set (`SKILL.md`, `references/questions-and-resume.md`). Before, the coordinator had to invent a folder for every run. Unset, nothing changes.
+- `evals/preflight.mjs` without `--run-dir` makes its run dir in `$HYDRA_EVAL_ROOT` when set, before falling back to the OS temp dir. `tests/fixture/build.sh` usage suggests a neutral dest such as `$HYDRA_EVAL_ROOT/<neutral name>`. Unset, nothing changes.
+- Example paths in `README.md`, `SKILL.md` and `references/args-and-sizing.md` use a neutral `<repos>/<repo>` instead of a personal folder.
+- The default prompts are unchanged.
+
 ## 0.4.25 (2026-12-05)
 
 - New `references/planned-runs.md`, for a sealed plan dir from a planner skill (one whose description says it writes a sealed plan dir for `/hydra:run <plan dir>`). Hydra reads `launch.json` as the args and runs `check-args.mjs` on the plan dir: `args: FAIL` or a stale seal stops, `plan review: skip` skips the plan review. A plan dir with `handed` is resumed, never launched again, and there a stale `decisions.md` alone does not stop. The plan dir is read-only for hydra apart from `handed` and appended answers: filled values and brief-review fixes go into the args, a structural fix goes back to the planner. A launch card is asked when `sealedAt` falls on an earlier day, a repo's base moved off its sealed `baseSha`, `knownRed` finds red or an agent type is missing. With no plan and a planner skill listed, hydra asks once whether to plan first; with no AskUserQuestion, or when the user already said to decompose, it decomposes as before.
