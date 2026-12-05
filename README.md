@@ -98,6 +98,10 @@ args: {
 
 Everything else is optional: [SKILL.md](skills/run/SKILL.md#3-run-the-workflow) has the args nearly every run sets, [args-and-sizing.md](skills/run/references/args-and-sizing.md) the rest, and [questions-and-resume.md](skills/run/references/questions-and-resume.md) what a resume passes back. Stacked PRs and local-only runs are opt-in modes with their own files in `skills/run/references/`.
 
+### From a blueprint plan
+
+A sealed plan dir from `/blueprint:plan` ([nycom/blueprint](https://github.com/nycom/blueprint)) can be passed instead of a free-text plan: `/hydra:run <sealed plan dir>`. Hydra reads its `launch.json` as the args and does not decompose again. `skills/run/check-args.mjs` validates a planner's args against `workflow.js` and reports whether the seal is fresh and whether the plan review can be skipped. How a plan dir is read, resumed and kept read-only: [planned-runs.md](skills/run/references/planned-runs.md).
+
 ## Models
 
 Each step asks for a model tier by name (`sonnet`, `opus` or `fable`), never a dated version and never the session's own model, so a review keeps its tier whatever model you run Hydra from.
