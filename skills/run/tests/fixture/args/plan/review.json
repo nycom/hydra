@@ -1,0 +1,9 @@
+{
+  "model": "fable",
+  "agent": "hydra:reviewer",
+  "structuralSha": "7a7822e4cc4f57d937ad969892f069bc407692a58eb70132c5a7715e6f21573a",
+  "casesSha": "0182077d7c9791e214f5892fe718a881ce5d965834c303f4e3e0cd892a0e8396",
+  "decisionsLines": 3,
+  "decisionsPrefixSha": "1b7c851a6713193e1a725887c7207262c738f7c3808f9316906f8ef57bdcafa9",
+  "findings": []
+}

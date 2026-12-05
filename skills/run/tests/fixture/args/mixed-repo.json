@@ -1,0 +1,7 @@
+{
+  "repos": [ { "repo": "/repos/server", "regen": "npm run gen:types" } ],
+  "workstreams": [
+    { "id": "srv-field", "repo": "/repos/server/", "featureBranch": "feat/profile-field", "branch": "feat/profile-field--srv-field", "model": "sonnet",
+      "brief": "Add the nickname field to the profile endpoint.", "files": ["src/api/profile/"], "gate": "npm test" }
+  ]
+}
