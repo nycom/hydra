@@ -142,8 +142,8 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
   `git -C <repo> check-ignore -v <path>` must name an ignore source and the
   file must exist in the user's checkout; otherwise drop it (agents refuse it
   too).
-- **Run-local script:** copy `<skill dir>/workflow.js` into the run's working
-  folder (`<run dir>`) once at the start; pass the copy as `scriptPath`.
+- **Run-local script:** copy `<skill dir>/workflow.js` into `<run dir>`
+  (`$HYDRA_RUN_ROOT/<date>-<slug>` if set) once; pass it as `scriptPath`.
   The Workflow tool refuses plugin and skills paths, and the copy pins the
   version for every re-run. No plugin upgrades mid-run.
 - The known-red baseline agent also reports the full gate's wall time;

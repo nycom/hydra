@@ -40,6 +40,10 @@ Read before asking the user about a paused or blocked run, and before any
   to a workstream branch; re-run `stage: "wholeBranch"` instead. A `failed`
   infra escalation (the health probe failed) is resumable once auth or tool
   access is fixed.
+- The run dir (`<run dir>`, which holds the `workflow.js` copy and
+  `state.json`) is `$HYDRA_RUN_ROOT/<YYYY-MM-DD>-<slug>` when the
+  `HYDRA_RUN_ROOT` environment variable is set; otherwise a folder outside
+  every repo, as before. A resume keeps the run dir of the run it resumes.
 
 ## Pauses and blocks
 
