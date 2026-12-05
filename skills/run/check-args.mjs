@@ -16,8 +16,10 @@ const bytes = f => existsSync(f) ? readFileSync(f) : null
 const HOT = (() => { try { return JSON.parse(readFileSync(WF, 'utf8').match(/^const HOT = (\[.*\])$/m)[1].replace(/'/g, '"')) } catch { return null } })()
 // `**/` also matches at the root, a trailing `/**` matches the dir itself and all below it, `*` never crosses `/`
 const globRe = g => new RegExp(`^${g.split(/(\*\*\/|\/\*\*$|\*)/).map(p => ({ '**/': '(?:.*/)?', '/**': '(?:/.*)?', '*': '[^/]*' })[p] ?? p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('')}$`)
+// as the merge backstop's git pathspec: a trailing `/` means `/**`, and a hot entry without `*` also covers all below it
+const hotGlob = g => g.endsWith('/') || !g.includes('*') ? g.replace(/\/?$/, '/**') : g
 // a literal entry fails on any hot glob it matches; a dir entry only when it equals or lies inside a hot dir
-const hotHit = (f, hot) => { const dir = /\/(\*\*)?$/.test(f), p = f.replace(/\/(\*\*)?$/, ''); return hot.find(g => (!dir || g.endsWith('/**')) && globRe(g).test(p)) }
+const hotHit = (f, hot) => { const dir = /\/(\*\*)?$/.test(f), p = f.replace(/\/(\*\*)?$/, ''); return hot.find(h => { const g = hotGlob(h); return (!dir || g.endsWith('/**')) && globRe(g).test(p) }) }
 const key = r => String(r).replace(/^~\//, `${homedir()}/`).replace(/\/+$/, '')
 
 const extraRules = a => {
@@ -66,8 +68,9 @@ const hashes = dir => {
 }
 const seal = dir => {
   if (!existsSync(join(dir, 'seal.json'))) return 'none'
-  const stale = Object.entries(json(join(dir, 'seal.json')).files || {}).find(([f, h]) => { const b = bytes(join(dir, f)); return !b || sha(b) !== h })
-  return stale ? `stale (${stale[0]})` : 'fresh'
+  const files = json(join(dir, 'seal.json')).files || {}
+  const stale = 'launch.json' in files ? Object.entries(files).find(([f, h]) => { const b = bytes(join(dir, f)); return !b || sha(b) !== h })?.[0] : 'launch.json'
+  return stale ? `stale (${stale})` : 'fresh'
 }
 const review = dir => {
   if (!existsSync(join(dir, 'review.json'))) return 'run (no review.json)'

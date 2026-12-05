@@ -49,6 +49,10 @@ await t('1.7 hot globs: **/X matches at the root, a hot dir or one inside it fai
   for (const f of ['src/', 'pkg/', 'src/docs/x.md', 'src/gen/']) assert.deepEqual([owns([f]).code, f], [0, f])
   assert.equal(owns(['src/gen/types.ts'], 'srv-field').code, 1, 'server hot src/gen/**')
   assert.equal(ca(launch(a => { a.repos[0].hot = ['src/*.json']; a.workstreams[0].files = ['src/a/b.json'] })).code, 0, '* never crosses /') })
+await t('1.7b a hot dir written as dir/ or a bare dir name catches what is inside it, as the merge backstop does', () => {
+  const owns = (hot, files) => ca(launch(a => { a.repos[0].hot = [hot]; a.workstreams[0].files = files })).code
+  for (const hot of ['generated/', 'generated']) for (const f of ['generated/', 'generated/types.ts', 'generated/sub/']) assert.equal(owns(hot, [f]), 1, `${hot} ${f}`)
+  assert.equal(owns('generated/', ['src/generated/', 'generated.ts']), 0, 'outside the hot dir') })
 await t('1.8 files on some workstreams only fails', () => {
   const r = ca(join(FIX, 'partial-files.json'))
   assert(r.code === 1 && r.out.includes('web-field') && !r.out.includes('srv-field'), r.out + r.err) })
@@ -115,6 +119,9 @@ await t('4.4 failing args: args FAIL with the reason, still three lines, exit 1'
   const r = ca(plan(d => edit(join(d, 'launch.json'), a => { delete a.workstreams[1].files })))
   const lines = r.out.split('\n')
   assert(r.code === 1 && lines.length === 4 && /^args: FAIL .*srv-client/.test(lines[0]) && lines[1].startsWith('seal: ') && lines[2].startsWith('plan review: '), r.out + r.err) })
+await t('4.6 a seal.json that does not list launch.json is stale', () => {
+  for (const fn of [s => { delete s.files['launch.json'] }, s => { delete s.files }])
+    assert.equal(ca(plan(d => edit(join(d, 'seal.json'), fn))).out.split('\n')[1], 'seal: stale (launch.json)') })
 const review = fn => ca(plan(fn)).out.split('\n')[2]
 await t('4.5 review-skip: skip only when every condition holds', () => {
   assert.equal(review(d => edit(join(d, 'review.json'), r => { r.agent = 'reviewer' })), 'plan review: skip', 'agent reviewer')
