@@ -2,6 +2,12 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.25 (2026-12-05)
+
+- New `references/planned-runs.md`, for a sealed plan dir from a planner skill (one whose description says it writes a sealed plan dir for `/hydra:run <plan dir>`). Hydra reads `launch.json` as the args and runs `check-args.mjs` on the plan dir: `args: FAIL` or a stale seal stops, `plan review: skip` skips the plan review. A plan dir with `handed` is resumed, never launched again, and there a stale `decisions.md` alone does not stop. The plan dir is read-only for hydra apart from `handed` and appended answers: filled values and brief-review fixes go into the args, a structural fix goes back to the planner. A launch card is asked when `sealedAt` falls on an earlier day, a repo's base moved off its sealed `baseSha`, `knownRed` finds red or an agent type is missing. With no plan and a planner skill listed, hydra asks once whether to plan first; with no AskUserQuestion, or when the user already said to decompose, it decomposes as before.
+- `SKILL.md`: a new reference-table row points at it. Some sentences are worded shorter to stay under the size cap; no rule was removed.
+- The default prompts are unchanged.
+
 ## 0.4.24 (2026-12-05)
 
 - check-args.mjs: validates a planner's emitted args against workflow.js, reports seal freshness and whether the plan review can be skipped; new test check40
