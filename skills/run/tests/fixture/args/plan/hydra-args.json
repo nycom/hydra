@@ -1,0 +1,19 @@
+{
+  "acceptance": "/plans/profile-field/cases.md",
+  "decisionLog": "/plans/profile-field/decisions.md",
+  "stopRule": "wrong output for a listed case, lost user data, a crash, an unmet brief criterion",
+  "cycles": 1,
+  "localOnly": true,
+  "repos": [
+    { "repo": "/repos/server", "regen": "npm run gen:types",
+      "hot": ["**/README*", "**/CHANGELOG*", "docs/**", "graphify-out/**", "**/package-lock.json", "**/yarn.lock", "**/pnpm-lock.yaml", "**/poetry.lock", "**/uv.lock", "**/Cargo.lock", "**/go.sum", "**/openapi*.yaml", "**/openapi*.yml", "**/openapi*.json", "**/*.sha256", "src/gen/**"] }
+  ],
+  "workstreams": [
+    { "id": "srv-field", "repo": "/repos/server", "featureBranch": "feat/profile-field", "branch": "feat/profile-field--srv-field", "model": "sonnet",
+      "files": ["src/api/profile/", "test/api/profile/"], "gate": "npm run lint && npm test" },
+    { "id": "srv-client", "repo": "/repos/server", "featureBranch": "feat/profile-field", "branch": "feat/profile-field--srv-client", "model": "sonnet",
+      "files": ["src/client/profile.ts", "test/api/profile/client.test.ts"], "after": ["srv-field"], "gate": "npm run lint && npm test" },
+    { "id": "web-field", "repo": "/repos/web", "featureBranch": "feat/profile-field", "branch": "feat/profile-field--web-field", "model": "opus",
+      "files": ["src/profile/"], "gate": "npm run lint && npm test", "humanCheck": "open /profile; the new field shows and saves" }
+  ]
+}

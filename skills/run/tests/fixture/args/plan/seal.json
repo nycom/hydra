@@ -1,0 +1,15 @@
+{
+  "sealedAt": "2026-12-05T09:00:00Z",
+  "target": "hydra",
+  "tier": "full",
+  "files": {
+    "hydra-args.json": "18aad14dea3f8ccffd07d1c5fdcb4716a62d0d8dad2e08bf2e2045f66c3fac90",
+    "launch.json": "32bfbfc7804109f2630a0010436fa193ea49b3052d03e8cd990f541e073c1995",
+    "briefs/srv-field.md": "8968699522173e91180e0f1d874c2294e6aa53c081f36c0718377b18ceef3236",
+    "briefs/srv-client.md": "fbf53303b4e58f024e4cd455e9289aa5de01a1447009bfed6b1e8069a0affa42",
+    "briefs/web-field.md": "b030fc2bf723e48677b9d26fa5d17f08aff5594497be10791f3fbdb7a75b30ba",
+    "decisions.md": "c47d2b5ffae48349c81a61f3de77787a964b358b6af80bdc7078c7dac4ce8a6d",
+    "cases.md": "0182077d7c9791e214f5892fe718a881ce5d965834c303f4e3e0cd892a0e8396"
+  },
+  "structuralSha": "7a7822e4cc4f57d937ad969892f069bc407692a58eb70132c5a7715e6f21573a"
+}

@@ -2,6 +2,10 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.24 (2026-12-05)
+
+- check-args.mjs: validates a planner's emitted args against workflow.js, reports seal freshness and whether the plan review can be skipped; new test check40
+
 ## 0.4.23 (2026-12-05)
 
 - A workstream that crashes keeps what it gathered. Before, its result was replaced by an empty one: `merged: false` and no findings, questions or open minors, so its `after` dependents were skipped as not merged even when its merge had landed, and a resume lost its ledger. Now the result keeps every key it had, `status` is `crashed`, `merged` is true only if its merge is on the remote, the escalations end with the same `crashed: <error>` line, and its findings reach `carryForward`. A merged workstream that crashed before its human check opens that check, so the repo pauses as it would on a stop. A repo-level crash is unchanged.
