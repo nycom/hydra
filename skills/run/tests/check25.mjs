@@ -94,7 +94,7 @@ await t('1v a handed finding escalated in round 1 stays escalated when a later r
     'one fix r2': () => ({ answers: [{ id: 'V-F1', action: 'fixed', note: 'n' }] }),
     'one recheck r2': () => ({ verified: ['V-F1', 'a:c1-F1'] }) }))
   assert(r.repos[0].findings.find(e => e.id === 'a:c1-F1')?.status !== 'fixed', JSON.stringify(r.repos[0].findings))
-  assert(asked(r, stale) && r.questions.some(q => q.q === `one: ${escQ.q}`), JSON.stringify(r.questions)) })
+  assert(asked(r, stale) && !r.questions.some(q => q.q === `one: ${escQ.q}`), JSON.stringify(r.questions)) })
 await t('1e (control) the whole-branch fixer is still never offered a validator question to settle', async () => {
   const { prompts } = await go(one, carry(stale))
   assert(prompts['one fix r1'] && !prompts['one fix r1'].includes(`"q":${JSON.stringify(stale.q)}`) && !/settles/.test(prompts['one fix r1'])) })
@@ -145,8 +145,8 @@ await t('1l with two workstreams only the fixed one\'s own and tagged questions 
     'one fix r1': () => ({ answers: [{ id: 'V-F1', action: 'fixed', note: 'f' }, { id: 'a:c1-F1', action: 'fixed', note: 'f' }, { id: 'b:c1-F1', action: 'escalated', note: 'a brief names x/' }] }),
     'one recheck r1': () => ({ verified: ['V-F1', 'a:c1-F1', 'b:c1-F1'] }) })
   const qs = r.questions.map(q => q.q).sort()
-  const keep = ['b: c1-F1: b local', 'one: b:c1-F1: wb b', 'one: c1-F1: untagged']
-  assert(r.repos[0].verdict === 'pass' && keep.every(k => qs.includes(k)) && !qs.some(q => q.startsWith('one: b:c1-F1 (x/old.test.js:3')) && qs.length === 3, JSON.stringify(qs)) }) // the validator already asked about b:c1-F1
+  const keep = ['b: c1-F1: b local', 'one: c1-F1: untagged']
+  assert(r.repos[0].verdict === 'pass' && keep.every(k => qs.includes(k)) && !qs.some(q => q.startsWith('one: b:c1-F1 (x/old.test.js:3')) && !qs.includes('one: b:c1-F1: wb b') && qs.length === 2, JSON.stringify(qs)) }) // b already asks about c1-F1, so the repo's b:c1-F1 duplicate adds nothing
 const settled = r => r.repos[0].notes.filter(x => x.includes('is settled'))
 const resumeAt = (r1, x, sc) => go({ ...x, resume: 'run-1', carryForward: r1.carryForward }, { 'one state': () => ({ workstreams: r1.workstreams.filter(w => w.merged).map(w => ({ id: w.id, head: w.validatedSha, merged: true })) }), ...sc })
 await t('1m with two workstreams the earlier-call note scopes the untagged id to its own workstream', async () => {
@@ -213,7 +213,7 @@ await t('1x with two workstreams the second one\'s fixed finding drops its quest
     'one fix r1': () => ({ answers: [{ id: 'V-F1', action: 'fixed', note: 'f' }, { id: 'a:c1-F1', action: 'escalated', note: 'a brief names x/' }, { id: 'b:c1-F1', action: 'fixed', note: 'f' }] }),
     'one recheck r1': () => ({ verified: ['V-F1', 'a:c1-F1', 'b:c1-F1'] }) })
   const qs = r.questions.map(q => q.q)
-  assert(r.repos[0].verdict === 'pass' && !qs.includes('b: c1-F1: b local') && !qs.includes('one: b:c1-F1: wb b') && qs.includes('a: c1-F1: a local') && qs.includes('one: a:c1-F1: wb a'), JSON.stringify(qs)) })
+  assert(r.repos[0].verdict === 'pass' && !qs.includes('b: c1-F1: b local') && !qs.includes('one: b:c1-F1: wb b') && qs.includes('a: c1-F1: a local') && !qs.includes('one: a:c1-F1: wb a'), JSON.stringify(qs)) }) // a still asks about c1-F1, so the repo's a:c1-F1 duplicate adds nothing
 await t('1s (control) a repo question that names the tagged id later in its text stays', async () => {
   const later = Q('the base test b/old.test.js may change (see a:c1-F1)')
   const { r } = await go(one, carry(Q('unrelated'), { 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1', 'critical', 'b/old.test.js:3')], questions: [later] }) }))

@@ -426,6 +426,7 @@ const lock = {}
 // shortcut: prompts that list it depend on merge timing, so a resume may run those agents live instead of from cache.
 const mergedInto = {}
 const mergeShas = {} // workstream id -> the feature-branch tip its latest merge pushed, for workstreams ordered after it
+const wsOut = {} // workstream id -> its live result object, registered by runWorkstream: a crash keeps it, and addQs reads its questions
 // workstream id -> the shared edits its merges applied, each once; a resume starts from the resumed result's
 const applied = Object.fromEntries(Object.entries(CF.workstreams || {}).map(([id, x]) => [id, x.sharedEdits || []]))
 const apply = (w, edits) => { const had = applied[w.id] || []; applied[w.id] = [...had, ...edits.filter(e => !had.some(h => h.file === e.file && h.intent === e.intent))] }
@@ -479,7 +480,8 @@ const askEscalated = (fs, fix) => fs.flatMap(f => { const a = fix.answers.find(x
 // the questions already open, so an agent never re-asks one
 const ASKED = qs => (x => x.length ? ` Already asked of the user, never re-ask: ${JSON.stringify(x)}` : '')([...new Set(qs.map(q => q.q))])
 // keeps the first question about a finding: an incoming one whose leading id (prefixes like p: kept as written) a listed one names is dropped; one with no leading id is always kept
-const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]\d*)(?![\w-])/)?.[1]; if (!id || !list.some(x => names(x.q, id))) list.push(q) } }
+// an id <ws>:<rest> of a workstream of this run is also dropped when that workstream's live questions already name <rest>
+const addQs = (list, qs = []) => { for (const q of qs) { const id = q.q.match(/^\W*((?:[\w-]+:)*[\w-]*-[A-Z]\d*)(?![\w-])/)?.[1]; const at = id?.indexOf(':'); if (!id || !(list.some(x => names(x.q, id)) || (at > 0 && byId[id.slice(0, at)] && !Object.values(wsOut).some(o => o.questions === list) && (wsOut[id.slice(0, at)]?.questions || []).some(x => !(softOf[id.slice(0, at)] || []).includes(x) && names(x.q, id.slice(at + 1)))))) list.push(q) } }
 const SETTLES = 'If a change you make takes an option other than a question\'s default, or settles it so the user no longer needs to answer, return its id in settles and say what you did in notes.'
 // drops from w.questions the listed questions whose id a validated fix returned in settles; returns their texts
 const dropSettled = (w, asked, ids = []) => { const qs = asked.filter(q => ids.includes(q.id)).map(q => q.q); if (qs.length) w.questions = w.questions.filter(q => !qs.includes(q.q)); return qs }
@@ -558,7 +560,7 @@ ${GREEN(c.knownRed, w.repo)} ${FLAKY}
 ${RO(w.repo, `shared-${w.id}`)}
 ${SEV}
 sha = the commit you validated. Ids: ${S}-F1, ${S}-F2, ...`,
-    { label, phase: 'Merge', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: VERDICT, gated: true })
+    { label, phase: 'Merge', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: VERDICT, gated: true }).catch(() => null) // a throw reads as a death: the unchecked critical below
   const fs = v && same(v.sha, m.sha) ? [...v.findings, ...redGate(v, `${S}-G`)] : [{ id: `${S}-X`, severity: 'critical', kind: 'regression', where: `shared edits of ${w.id}`, issue: `${range} is unchecked: ${v ? `the shared-edits validator saw ${v.sha}, the merge pushed ${m.sha}` : died('shared-edits validator', label)}`, evidence: 'the script\'s own check' }]
   if (v) noteFlaky(w.repo, v)
   ;(sharedFound[w.repo] ||= []).push(...fs)
@@ -569,6 +571,7 @@ async function runWorkstream(w) {
   const tag = w.id
   const c = repoMap[w.repo].conf
   const out = { id: w.id, branch: w.branch, status: '', sha: '', validatedSha: '', cyclesRun: 0, extended: false, findingsFixed: 0, open: [], sharedEdits: [], questions: [], notes: [], escalations: [], tests: '', gateTail: '', merged: false, preMergeSha: '', baseAtMerge: '', evidence: {}, findings: [], handed: [], churn: [] }
+  wsOut[w.id] = out
   const book = out.findings
   const decisions = [] // the author's reasoning, handed to every later reviewer and fixer
   const ledger = [] // settled findings: never re-raised unless the code under them changed
@@ -1211,7 +1214,10 @@ const dropOut = w => ({ ...notRun(w, `dropped by the user: NOT done; delete ${O}
 const started = {}
 const launch = w => started[w.id] ||= (DROPPED.has(w.id) && !(RESUMED[w.id]?.merged && /^[0-9a-f]{40}$/.test(RESUMED[w.id].head)) ? Promise.resolve(dropOut(w)) : w.after
   ? Promise.all(w.after.map(id => launch(byId[id]))).then(pre => { const missing = w.after.filter((_, i) => !pre[i].merged); return missing.length ? notRun(w, `ordered after ${missing.join(', ')}, which did not merge into ${w.featureBranch}; NOT started`) : runWorkstream(w) })
-  : runWorkstream(w)).catch(e => { reopen(w, `${w.id} crashed`); return notRun(w, `crashed: ${e}`) })
+  : runWorkstream(w)).catch(e => { reopen(w, `${w.id} crashed`); const o = wsOut[w.id]; if (!o) return notRun(w, `crashed: ${e}`)
+  Object.assign(o, { merged: !!(o.merged || mergeShas[w.id]), status: 'crashed', escalations: [...o.escalations, `crashed: ${e}`] }) // one object: wsOut and the result stay the same list
+  if (o.merged && w.humanCheck && humanOpen[w.repo]?.[w.id] == null) openCheck(w, `${w.id} crashed before its human check`)
+  return o })
 const wsPromises = STAGE === 'wholeBranch'
   ? W.map(w => Promise.resolve(DROPPED.has(w.id) ? dropOut(w) : { id: w.id, merged: true, open: [] })) // already merged by an earlier run
   : W.map(w => launch(w))

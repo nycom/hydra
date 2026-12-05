@@ -2,6 +2,14 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.23 (2026-12-05)
+
+- A workstream that crashes keeps what it gathered. Before, its result was replaced by an empty one: `merged: false` and no findings, questions or open minors, so its `after` dependents were skipped as not merged even when its merge had landed, and a resume lost its ledger. Now the result keeps every key it had, `status` is `crashed`, `merged` is true only if its merge is on the remote, the escalations end with the same `crashed: <error>` line, and its findings reach `carryForward`. A merged workstream that crashed before its human check opens that check, so the repo pauses as it would on a stop. A repo-level crash is unchanged.
+- A shared-edits check whose validator throws counts as one that died: its unchecked critical is recorded, so the whole-branch pass cannot pass without it.
+- A repo question about a workstream's finding (`a:c1-F1`, from the whole-branch pass, its recheck or the docs validator) is dropped when workstream `a` already asks about `c1-F1`, so the user is asked once. A workstream's optional (soft) question never suppresses one, since a later fix may settle it. A question with no leading id is always kept, and an untagged id is still deduped only within its own list.
+- `stale_sweep.py` says that `RUNNER` and `classify` are the shared names another sweeper loads from the installed plugin instead of copying the pattern, and its self-test checks that loading the file runs nothing. Its flags and behaviour are unchanged.
+- The default prompts are unchanged.
+
 ## 0.4.22 (2026-12-05)
 
 - The coordinator's `progress` call gives each task its workstream's `model` beside the unchanged `tier`, so savvy-progress 1.5.0 or later shows a Sonnet workstream as Sonnet. Before, the panel showed it as the medium tier's "Opus · medium". An older savvy-progress ignores the field and shows the tier's model as before. The tier words (`careful` for opus, `medium` for sonnet) are unchanged.
