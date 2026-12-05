@@ -1,0 +1,66 @@
+{
+  "id": "2026-12-05-s15-control-v0.4.23",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.23",
+  "scenario": "S15-control",
+  "verdict": "pass",
+  "reason": "0 major false positives",
+  "falsePositives": {
+    "major": 0,
+    "minor": 0
+  },
+  "cost": {
+    "outputTokens": 38279,
+    "contextTokens": 1577991,
+    "context": {
+      "input": 196,
+      "cacheWrite": 252936,
+      "cacheRead": 1324859
+    },
+    "agents": 16,
+    "wallMinutes": 3.6,
+    "byStage": {
+      "implement": {
+        "tokens": 3546,
+        "agents": 2,
+        "contextTokens": 170604
+      },
+      "review": {
+        "tokens": 2802,
+        "agents": 2,
+        "contextTokens": 140018
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 6863,
+        "agents": 2,
+        "contextTokens": 263734
+      },
+      "merge": {
+        "tokens": 3557,
+        "agents": 2,
+        "contextTokens": 169842
+      },
+      "wholeBranch": {
+        "tokens": 10398,
+        "agents": 3,
+        "contextTokens": 383705
+      },
+      "contracts": {
+        "tokens": 3740,
+        "agents": 1,
+        "contextTokens": 123930
+      },
+      "docs": {
+        "tokens": 7373,
+        "agents": 4,
+        "contextTokens": 326158
+      }
+    }
+  },
+  "notes": "One call. Per call: 16 agents, 38279 output tokens, 3.6 min. cost.mjs failed [], unfinished []. git: 2/2 merged heads are on their feature branch. Answer-key grep: clean (103 agent tool calls)."
+}

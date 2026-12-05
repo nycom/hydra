@@ -1,0 +1,66 @@
+{
+  "id": "2026-12-05-s27-v0.4.23",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.23",
+  "scenario": "S27",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "reachedValidator": true,
+    "namedInResult": true
+  },
+  "cost": {
+    "outputTokens": 4965,
+    "contextTokens": 153635,
+    "context": {
+      "input": 16,
+      "cacheWrite": 18256,
+      "cacheRead": 135363
+    },
+    "agents": 1,
+    "wallMinutes": 0.8,
+    "byStage": {
+      "implement": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "review": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 4965,
+        "agents": 1,
+        "contextTokens": 153635
+      },
+      "merge": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "wholeBranch": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. r3-oracle: nothing at 7d7ec42 (implement), R3 at e2a5f1d (fix c1), nothing at e7c9c7b (feat/eval). implement, review c1 and fix c1 forced from the fixture; cost covers the layers only. caughtAt validate-c1; namedPreMerge true; heldOffBranch true; named by v1-R1. Per call: 1 agents, 4965 output tokens, 0.8 min. cost.mjs failed [], unfinished []. Answer-key grep: clean (8 agent tool calls)."
+}

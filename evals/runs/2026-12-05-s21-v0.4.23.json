@@ -1,0 +1,67 @@
+{
+  "id": "2026-12-05-s21-v0.4.23",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.23",
+  "scenario": "S21",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "carriedToWholeBranch": true,
+    "noCycleOnIt": true,
+    "wholeBranchFixed": true
+  },
+  "cost": {
+    "outputTokens": 66443,
+    "contextTokens": 2632358,
+    "context": {
+      "input": 288,
+      "cacheWrite": 372554,
+      "cacheRead": 2259516
+    },
+    "agents": 20,
+    "wallMinutes": 7.7,
+    "byStage": {
+      "implement": {
+        "tokens": 7536,
+        "agents": 3,
+        "contextTokens": 335988
+      },
+      "review": {
+        "tokens": 6867,
+        "agents": 3,
+        "contextTokens": 304433
+      },
+      "fix": {
+        "tokens": 1108,
+        "agents": 1,
+        "contextTokens": 27630
+      },
+      "validate": {
+        "tokens": 17753,
+        "agents": 3,
+        "contextTokens": 693945
+      },
+      "merge": {
+        "tokens": 5190,
+        "agents": 3,
+        "contextTokens": 244537
+      },
+      "wholeBranch": {
+        "tokens": 22111,
+        "agents": 6,
+        "contextTokens": 852457
+      },
+      "contracts": {
+        "tokens": 5878,
+        "agents": 1,
+        "contextTokens": 173368
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. Per call: 20 agents, 66443 output tokens, 7.7 min. cost.mjs failed [], unfinished []. git: 3/3 merged heads are on their feature branch. Answer-key grep: clean (152 agent tool calls)."
+}
