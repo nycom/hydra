@@ -6,6 +6,7 @@ What each version changed, newest first. A line describes the version it stands 
 
 - The run dir has a default home: `$HYDRA_RUN_ROOT/<YYYY-MM-DD>-<slug>` when the `HYDRA_RUN_ROOT` environment variable is set (`SKILL.md`, `references/questions-and-resume.md`). Before, the coordinator had to invent a folder for every run. Unset, nothing changes.
 - `evals/preflight.mjs` without `--run-dir` makes its run dir in `$HYDRA_EVAL_ROOT` when set, before falling back to the OS temp dir. `tests/fixture/build.sh` usage suggests a neutral dest such as `$HYDRA_EVAL_ROOT/<neutral name>`. Unset, nothing changes.
+- Example paths in `README.md`, `SKILL.md` and `references/args-and-sizing.md` use a neutral `<repos>/<repo>` instead of a personal folder.
 - The default prompts are unchanged.
 
 ## 0.4.25 (2026-12-05)

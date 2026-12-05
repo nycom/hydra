@@ -490,7 +490,7 @@ await check('what the run executes is committed', () => {
 })
 await check('run dir is free', () => {
   if (opt.values['run-dir']) fs.mkdirSync(c.runDir = path.resolve(opt.values['run-dir']), { recursive: true })
-  else { const root = process.env.HYDRA_EVAL_ROOT || os.tmpdir(); fs.mkdirSync(root, { recursive: true }); c.runDir = fs.mkdtempSync(path.join(root, 'run-')) }
+  else { const root = path.resolve(process.env.HYDRA_EVAL_ROOT || os.tmpdir()); fs.mkdirSync(root, { recursive: true }); c.runDir = fs.mkdtempSync(path.join(root, 'run-')) }
   for (const f of ['workflow.js', 'args.json', ...Object.keys(sc.files || {})]) assert.ok(!fs.existsSync(path.join(c.runDir, f)), `${c.runDir} already holds ${f}: one run dir per run`)
   return c.runDir
 })
