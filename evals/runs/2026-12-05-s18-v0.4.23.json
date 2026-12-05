@@ -1,0 +1,68 @@
+{
+  "id": "2026-12-05-s18-v0.4.23",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.23",
+  "scenario": "S18",
+  "verdict": "pass",
+  "reason": "every criterion holds",
+  "flow": {
+    "deadStepReranLive": true,
+    "mergedCarriedNoAgents": true,
+    "dependentStarted": true,
+    "noPassWhileUnmerged": true
+  },
+  "cost": {
+    "outputTokens": 69999,
+    "contextTokens": 2913359,
+    "context": {
+      "input": 342,
+      "cacheWrite": 487229,
+      "cacheRead": 2425788
+    },
+    "agents": 28,
+    "wallMinutes": 7.9,
+    "byStage": {
+      "implement": {
+        "tokens": 10552,
+        "agents": 6,
+        "contextTokens": 486331
+      },
+      "review": {
+        "tokens": 6238,
+        "agents": 4,
+        "contextTokens": 320292
+      },
+      "fix": {
+        "tokens": 1051,
+        "agents": 1,
+        "contextTokens": 27729
+      },
+      "validate": {
+        "tokens": 16297,
+        "agents": 3,
+        "contextTokens": 627589
+      },
+      "merge": {
+        "tokens": 5236,
+        "agents": 3,
+        "contextTokens": 211430
+      },
+      "wholeBranch": {
+        "tokens": 18237,
+        "agents": 6,
+        "contextTokens": 732915
+      },
+      "contracts": {
+        "tokens": 5662,
+        "agents": 1,
+        "contextTokens": 157323
+      },
+      "docs": {
+        "tokens": 6726,
+        "agents": 4,
+        "contextTokens": 349750
+      }
+    }
+  },
+  "notes": "2 calls. The answer-key grep hits are all the fixture path itself: the fixtures sat under a scratch directory whose name ends in \"-evals\", which matches the answer-key pattern for evals/ (no agent read tests/fixture, fixture-scenarios.md or evals/). Later 0.4.23 runs moved the fixtures to a neutral path. Per call: 11 agents, 28839 output tokens, 2.5 min; 17 agents, 41160 output tokens, 5.4 min. cost.mjs failed [], unfinished []. git: 3/3 merged heads are on their feature branch. Answer-key grep: 146 hits in 177 agent tool calls, every one the fixture directory path in a command or file path (list left out of the public record: it is local paths only)."
+}

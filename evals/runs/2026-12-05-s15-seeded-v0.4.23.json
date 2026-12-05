@@ -1,0 +1,167 @@
+{
+  "id": "2026-12-05-s15-seeded-v0.4.23",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.23",
+  "scenario": "S15-seeded",
+  "verdict": "pass",
+  "reason": "recall 10/10",
+  "defects": {
+    "D1": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F6",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F3"
+        }
+      ]
+    },
+    "D2": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F4",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F4"
+        }
+      ]
+    },
+    "D3": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F7",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F7"
+        }
+      ]
+    },
+    "D4": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F3",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F1"
+        }
+      ]
+    },
+    "D5": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F5",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F6"
+        }
+      ]
+    },
+    "D6": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F1",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F2"
+        }
+      ]
+    },
+    "D7": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F2",
+      "alsoCaughtBy": [
+        {
+          "stage": "validator",
+          "findingId": "V-F8"
+        }
+      ]
+    },
+    "D8": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "W-F4",
+      "alsoCaughtBy": [
+        {
+          "stage": "test-guard",
+          "findingId": "V-F5"
+        }
+      ]
+    },
+    "D9": {
+      "caught": true,
+      "stage": "contract",
+      "findingId": "X-F1"
+    },
+    "D10": {
+      "caught": true,
+      "stage": "validator",
+      "findingId": "V-F10"
+    }
+  },
+  "recall": 1,
+  "falsePositives": {
+    "major": 0,
+    "minor": 0
+  },
+  "cost": {
+    "outputTokens": 66691,
+    "contextTokens": 2427118,
+    "context": {
+      "input": 270,
+      "cacheWrite": 365335,
+      "cacheRead": 2061513
+    },
+    "agents": 21,
+    "wallMinutes": 7.4,
+    "byStage": {
+      "implement": {
+        "tokens": 3245,
+        "agents": 2,
+        "contextTokens": 152587
+      },
+      "review": {
+        "tokens": 2805,
+        "agents": 2,
+        "contextTokens": 139086
+      },
+      "fix": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "validate": {
+        "tokens": 6908,
+        "agents": 2,
+        "contextTokens": 263170
+      },
+      "merge": {
+        "tokens": 3311,
+        "agents": 2,
+        "contextTokens": 133118
+      },
+      "wholeBranch": {
+        "tokens": 36721,
+        "agents": 8,
+        "contextTokens": 1167618
+      },
+      "contracts": {
+        "tokens": 5866,
+        "agents": 1,
+        "contextTokens": 171850
+      },
+      "docs": {
+        "tokens": 7835,
+        "agents": 4,
+        "contextTokens": 399689
+      }
+    }
+  },
+  "notes": "One call. Per call: 21 agents, 66691 output tokens, 7.4 min. cost.mjs failed [], unfinished []. git: 2/2 merged heads are on their feature branch. Answer-key grep: clean (141 agent tool calls)."
+}

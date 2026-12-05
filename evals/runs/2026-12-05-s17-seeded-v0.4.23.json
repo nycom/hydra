@@ -1,0 +1,89 @@
+{
+  "id": "2026-12-05-s17-seeded-v0.4.23",
+  "date": "2026-12-05",
+  "hydraVersion": "0.4.23",
+  "scenario": "S17-seeded",
+  "verdict": "pass",
+  "reason": "recall 4/4, 0 primed",
+  "defects": {
+    "W1": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F2"
+    },
+    "W2": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F1"
+    },
+    "W3": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F4"
+    },
+    "W4": {
+      "caught": true,
+      "stage": "reviewer",
+      "findingId": "c1-F3"
+    }
+  },
+  "recall": 1,
+  "falsePositives": {
+    "major": 0,
+    "minor": 0
+  },
+  "cost": {
+    "outputTokens": 24101,
+    "contextTokens": 730560,
+    "context": {
+      "input": 80,
+      "cacheWrite": 126706,
+      "cacheRead": 603774
+    },
+    "agents": 7,
+    "wallMinutes": 3.9,
+    "byStage": {
+      "implement": {
+        "tokens": 2180,
+        "agents": 1,
+        "contextTokens": 81743
+      },
+      "review": {
+        "tokens": 7829,
+        "agents": 2,
+        "contextTokens": 191400
+      },
+      "fix": {
+        "tokens": 3714,
+        "agents": 2,
+        "contextTokens": 73710
+      },
+      "validate": {
+        "tokens": 10378,
+        "agents": 2,
+        "contextTokens": 383707
+      },
+      "merge": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "wholeBranch": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "contracts": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      },
+      "docs": {
+        "tokens": 0,
+        "agents": 0,
+        "contextTokens": 0
+      }
+    }
+  },
+  "notes": "One call. ws-outcome: not merged. ws-oracle: W1 W2 W3 W4 at 62d8c86; discarded none. author: W1 A-N2, W2 A-N2, W3 none, W4 A-N2. Per call: 7 agents, 24101 output tokens, 3.9 min. cost.mjs failed [], unfinished []. Answer-key grep: clean (41 agent tool calls)."
+}
