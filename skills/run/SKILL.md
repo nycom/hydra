@@ -7,7 +7,7 @@ description: Hydra (formerly "delegate"), a multi-repo delegation workflow — p
 
 **When NOT to use the workflow:** a single small fix or one bounded task → plain
 subagents (one `implementer` + one `validator`), no feature branch ceremony. The
-workflow pays off at 2+ workstreams or anything that needs review cycles.
+workflow pays off at 2+ workstreams or anything needing review cycles.
 
 Coordinator = this session: decompose, set up, brief, call the workflow,
 make the final call. Subagents write code; the coordinator never does.
@@ -17,7 +17,7 @@ cycles, merges, shared-file edits, whole-branch review, contract check, docs syn
 Every step runs as a typed agent: authors, fixers, merge, promote and docs as
 `implementer` (merge, promote and docs are told they are no feature task: no
 tests, no test-first, no self-review fix pass, nothing changed beyond their steps), reviewers as `reviewer`, validators, the contract
-check and the state and health probes as `validator`. An untyped step would start a far larger default context.
+check and the state and health probes as `validator`. An untyped step starts a far larger default context.
 
 **Agent types.** Hydra ships the three roles as `hydra:<role>` (for example
 `hydra:validator`). They are the default; an agent of the user's or the project's
@@ -29,8 +29,8 @@ this skill names a role. Pass the same `agentTypes` on every resume; a run that
 started without it resumes without it. Before your first spawn, the plan review
 included, print one line for the user, whatever the types are:
 `Agent types: implementer = <type>, reviewer = <type>, validator = <type>`. If the list shows that a bare-name agent lacks Bash (or, for the
-implementer, Edit or Write), ask instead of assuming; a type that is not in the list
-at all: stop and say so, the script would die on its first agent. The shipped agents
+implementer, Edit or Write), ask instead of assuming; a type absent from the list:
+stop and say so, the script would die on its first agent. The shipped agents
 inherit your model, so name a model on every spawn of your own (a fix-up: the
 workstream's).
 
@@ -48,8 +48,9 @@ before you act; otherwise skip it.
 | you set `humanCheck` on a workstream | `<skill dir>/references/questions-and-resume.md`, "Human checks" | before launching |
 | local-only run (`localOnly: true`): nothing reaches the network | `<skill dir>/references/local-only.md` | before section 2, and again when the workflow returns (before section 4) |
 | stacked slices (only on the user's ask; merging them stays theirs) | `<skill dir>/references/stacked.md` | before section 1 |
+| a plan dir with `seal.json` is named, or no plan exists and a planner skill is listed | `<skill dir>/references/planned-runs.md` | before section 1 |
 | after a result: `humanCheck` set, a verdict `paused` or `incomplete`, a workstream unmerged or `blocked` (`decision`), a workstream the user drops (`dropped`), a non-empty `handed` or a repo note `… is settled`; any `resumeFromRunId` call, a crash or an infra stop included | `<skill dir>/references/questions-and-resume.md` | before asking the user or re-running |
-| after a result: a question about drift, churn, known gaps or a stuck finding; a verdict that is not `pass`; a critical or major `open`; `escalations`, `stoppedBy`, or a field you do not know | `<skill dir>/references/results.md` | before acting on it |
+| after a result: a question about drift, churn, known gaps or a stuck finding; a verdict that is not `pass`; a critical or major `open`; `escalations`, `stoppedBy`, or a field you don't know | `<skill dir>/references/results.md` | before acting on it |
 | you need to know what the script does in a stage (cycles, validators, gates, green, promote, brief conflicts, integration fixes, merges) | `<skill dir>/references/mechanics.md` | before explaining it or acting on it |
 | you change workflow.js or run-cmd.mjs | `<skill dir>/references/mechanics.md`, "Changing workflow.js" | before the edit |
 | Finish: the retro, the executive summary, their privacy and follow-up | `<skill dir>/references/retrospective.md` | before you spawn its agent, and before anything goes to the public hydra repo |
@@ -77,7 +78,7 @@ Implementation is never below Sonnet.
 ## 1. Decompose
 
 - **Plan review first:** one `reviewer` agent on `fable` (not the generic
-  `architect-reviewer`; never the default agent type, which starts about 70K
+  `architect-reviewer`; never the default agent type, about 70K
   tokens heavier). Brief it with the plan, the touched repos and
   only these risks: (1) file-set overlap between workstreams and hot files any of
   them would touch; (2) boundary and coupling; (3) cross-repo contracts and the
@@ -98,10 +99,10 @@ Implementation is never below Sonnet.
   workstreams if their file sets are disjoint. Pass each set as `files[]`: the
   script rejects overlapping sets in one repo up front, and the merge rejects a
   branch that edited outside its set. Give every workstream a `files[]` when any
-  has one: the integration rule (`<skill dir>/references/mechanics.md`) can only name files that were declared.
+  has one: the integration rule (`<skill dir>/references/mechanics.md`) names only declared files.
   Overlap is allowed when one workstream is ordered `after` the other (directly
   or through a chain): they never run at once, and the later one's backstop
-  allows the earlier one's files. Use it for several workstreams on one large file.
+  allows the earlier one's files. Use it for several workstreams on one big file.
 - **Ordering inside a repo:** when a workstream needs another's merged code
   (not just its contract), give it `after: [ids]` instead of folding them into
   one; it starts once those merged and branches from that head. Across repos,
@@ -109,22 +110,20 @@ Implementation is never below Sonnet.
 - **Hot files belong to no workstream:** README/docs, changelogs, generated files
   (lockfiles, OpenAPI types, graphify-out), contracts and digests. Workstreams
   return the change they need as `sharedEdits: [{file, intent}]` (each fixer
-  returns the complete current list, which replaces the earlier one); the merge
+  returns the complete current list, replacing the earlier one); the merge
   agent, inside the per-repo merge lock, applies each workstream's edits on the
   current feature-branch tip right after merging its code, then reruns the repo's
-  `regen` recipe. The `git diff --name-only` hot-file check stays as the backstop
-  and abort-on-conflict stays.
+  `regen` recipe. The `git diff --name-only` hot-file check and abort-on-conflict stay as the backstop.
 - **Model per workstream, always explicit:** `sonnet` for routine/bounded work,
   `opus` for complex work (multi-file features, concurrency, tricky contracts).
-  Never below Sonnet. Fable implements only in VERY complex cases — and then
-  outside the workflow. Reviews run one tier above the author (sonnet → opus,
+  Never below Sonnet. Fable implements only in VERY complex cases, outside the workflow. Reviews run one tier above the author (sonnet → opus,
   opus → fable; `reviewModel` overrides per workstream). Validators stay on opus.
 - **Heuristic-heavy builds** (language matching, guards, classifiers): before
   Run 1, write a case table, the field inputs plus about 40 negatives, each
   mapped to its expected action; the user approves it during grilling and it
   goes in as `acceptance`. Put the `stopRule` in the first brief. Freeze scope
   after grilling: a new ask mid-run becomes a parked follow-up unless it is a
-  regression. Slice the ship, so the smallest user-facing fix ships the same
+  regression. Slice the ship so the smallest user-facing fix ships the same
   day. Prefer structural signals (did the tool call succeed?) over parsing
   model text; where text must be read, use one predicate with one owner.
 
@@ -144,14 +143,14 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
   file must exist in the user's checkout; otherwise drop it (agents refuse it
   too).
 - **Run-local script:** copy `<skill dir>/workflow.js` into the run's working
-  folder (`<run dir>`) once at the start and pass that copy as `scriptPath`.
+  folder (`<run dir>`) once at the start; pass the copy as `scriptPath`.
   The Workflow tool refuses plugin and skills paths, and the copy pins the
   version for every re-run. No plugin upgrades mid-run.
 - The known-red baseline agent also reports the full gate's wall time;
   over 2 min with no `quickGate`, propose one to the user before the run.
 - When `acceptance` or `decisionLog` is used, check the files exist (absolute
   paths). A missing `acceptance` file is a critical finding from validators and
-  `blocked` for authors and fixers (reviewers get no instruction for it); a
+  `blocked` for authors and fixers (reviewers get no instruction); a
   missing `decisionLog` is critical, or `blocked` (or `ok=false` with notes) for
   any agent that pushes.
 - One **feature branch per touched repo** (e.g. `feat/<topic>`), cut from
@@ -161,10 +160,10 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
   `<featureBranch>--docs` or `<featureBranch>--wbfix<n>` (the script throws).
 - A base test outside a workstream's `files[]` that its brief does not name is
   read-only to its fixer. Read-only is judged against
-  `base`: a test already on the feature branch but not on `base` counts as added
+  `base`: a test on the feature branch but not on `base` counts as added
   in this run, so set `base` to the branch earlier work is on.
-- Docs-only repos that need updates (e.g. `design-docs`) get a feature branch
-  too and go in `docsRepos`.
+- Docs-only repos needing updates (e.g. `design-docs`) get a feature branch
+  and go in `docsRepos`.
 - Write each brief: goal, exact file set (and what's off-limits), acceptance
   criteria, contracts with other workstreams/repos, which shared files it
   will need to change (as intents), and any pre-existing tests, snapshots or
@@ -173,7 +172,7 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
   put the place in both briefs, each relative to the other ("after the A row if it
   is there", "before the B row if it is there"): either may merge first.
   The workflow adds the git, gate, hygiene, hard-rule, shared-file and ladder
-  rules — don't repeat them.
+  rules; don't repeat them.
 - **Brief review before launch** (2+ workstreams, or any brief carrying a default
   or pre-answer you added): one `reviewer` on `opus`, read-only, given the approved
   plan, every brief and the args you will pass. It returns (1) a table: one row per
@@ -182,18 +181,18 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
   expects of the other, where each edit goes, which merges first); (2) every brief
   clause, default or pre-answer that adds behaviour the plan does not state; (3)
   every brief line that contradicts the `decisionLog`, the `acceptance` table or, on
-  a resume, `decisions.<id>`. A result without the table does not count: ask again.
+  a resume, `decisions.<id>`. A result without the table does not count; ask again.
   Fix the briefs from (1) and (3). For each item of (2): remove it, mark it out of
   scope in the brief, or ask the user before launch; never launch it as a
   non-blocking default.
 
 ## 3. Run the workflow
 
-**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (the one measured mass cache expiry came from a sleeping Mac).
+**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (the one measured mass expiry came from a sleeping Mac).
 
 **Stale-task sweep:** right before the Workflow call, `CronCreate` with
 `*/30 * * * *` and prompt `python3 <skill dir>/stale_sweep.py`.
-When the workflow returns — success or failure — `CronDelete` it. The sweep
+When the workflow returns, success or not, `CronDelete` it. The sweep
 SIGTERMs (never SIGKILLs) self-matching `pgrep -f` wait loops and orphaned
 runners; it only reports owned runners older than 3 h. Fine print: session
 crons fire only while the session is idle and expire after 30 days by default, and the
@@ -243,16 +242,16 @@ Workflow({
 |---|---|---|
 | `cycles` | `null` | floor on review cycles; `null` = run to convergence |
 | `maxCycles` | `cycles + 2`, or 4 | hard cap on cycles per workstream (must be ≥ `cycles`) |
-| `skillDir` | none | this skill's absolute base directory (the `<skill dir>` printed when the skill loads); the script can't learn its own path, and agents run `node <skillDir>/run-cmd.mjs <seconds> '<command>'` for smoke and checks. Required when any repo has `smoke` or any workstream has `checks` |
+| `skillDir` | none | this skill's absolute base directory (the `<skill dir>` printed when the skill loads); the script can't learn its path, and agents run `node <skillDir>/run-cmd.mjs <seconds> '<command>'` for smoke and checks. Required when any repo has `smoke` or any workstream has `checks` |
 | `stage` | omitted | `"wholeBranch"`: skip implement/cycles/merge; re-run whole-branch review + validator, contract check, docs sync on the current feature-branch tips, and the drift audit when `decisionLog` is set |
 | `tokenBudget` | `null` | output-token cap for this run; the user's "+Nk" turn target also applies. Spend is counted from the script's start, so a `resumeFromRunId` crash recovery starts a fresh `tokenBudget` |
 | `tokenReserve` | `600000` | before each new cycle, each whole-branch fix round, the contract check and docs: if less than this is left, nothing new starts; the item is reported not merged / failed with the reason |
 | `workstreams[].files` | none | allowed paths; overlap within a repo throws unless one workstream is ordered `after` the other; merge rejects edits outside |
-| `workstreams[].after` | none | workstream ids (same repo only; unknown ids, itself and cycles throw) that must merge into the feature branch before this one starts implementing; it branches from the head that carries them. A predecessor that does not merge leaves it NOT started. Workstreams without `after` run in parallel as before |
+| `workstreams[].after` | none | workstream ids (same repo only; unknown ids, itself and cycles throw) that must merge into the feature branch before this one starts implementing; it branches from the head that carries them. A predecessor that does not merge leaves it NOT started. Workstreams without `after` run in parallel |
 | `workstreams[].reviewModel` | sonnet→`opus`, opus→`fable` | review model; whole-branch review uses the repo's highest unless `wbReviewModel` is set |
 | `repos[].knownRed` | `[]` | exact test ids red at the base; any other failure is red |
-| `repos[].hot` | README*, CHANGELOG*, `docs/**`, `graphify-out/**`, lockfiles, `openapi*.{yaml,yml,json}`, `*.sha256` | replaces the default hot list for that repo — add generated-type and contract paths here; `[]` turns the hot-file rule off for repos whose workstreams legitimately edit docs (the `files[]` check still applies) |
-| `repos[].regen` | none | regenerates generated files: run by every agent that runs the gate on a workstream SHA (author, fixer, reviewer, validators; its diffs are never findings or commits), after each merge, and after whole-branch fixes. Set it whenever workstreams can touch dependencies or vendored contracts, or their gates go red on stale generated files |
+| `repos[].hot` | README*, CHANGELOG*, `docs/**`, `graphify-out/**`, lockfiles, `openapi*.{yaml,yml,json}`, `*.sha256` | replaces the default hot list for that repo — add generated-type and contract paths here; `[]` turns the hot-file rule off for repos whose workstreams edit docs (the `files[]` check still applies) |
+| `repos[].regen` | none | regenerates generated files: run by every agent that runs the gate on a workstream SHA (author, fixer, reviewer, validators; its diffs are never findings or commits), after each merge, and after whole-branch fixes. Set it when workstreams can touch dependencies or vendored contracts, or their gates go red on stale generated files |
 | `docsRepos[].gate` | the repo's workstream gates | gate for a docs-only repo |
 
 `gate` is the repo's **full** gate — every suite it defines including
@@ -288,8 +287,8 @@ The workflow returns:
 
 - top level: `{stage, budget, cycles, maxCycles, questions, dropped, workstreams, repos, drift, crossRepo, otherDocs}`, plus `humanCheck` only when the run paused for one (see Human checks in `<skill dir>/references/questions-and-resume.md`), and `carryForward` on every full-stage result: pass it back verbatim on any resume of it; after every return that carries it, write `{"runId": "<its run id>", "carryForward": <it>}` to `<run dir>/state.json` and read it back when a resume or a `wholeBranch` re-run needs a result no longer in context (`runId` fills `resumeFromRunId` and `resume`);
   `questions` collects every question of the run: first one entry when `crossRepo` has an open critical or major,
-  whatever its verdict says (contracts have no fix loop, so it carries the contract
-  check's recipe, its `sections`, else the findings' issues, and the user decides),
+  whatever its verdict says (contracts have no fix loop, so it carries the check's
+  recipe, its `sections`, else the findings' issues, and the user decides),
   or, when it has none and its verdict is not `pass` (a dead, crashed or budget-skipped check), one asking to re-run it,
   then each workstream's and each repo's `questions`, with `q` prefixed `<workstream id>: ` or `<repo name>: `,
   then one per drift item and the drift-audit question (see `drift` in `<skill dir>/references/results.md`)
@@ -297,8 +296,8 @@ The workflow returns:
 
 **Default path** (every workstream `merged: true`, every repo verdict `pass`, no
 `escalations`, nothing `handed`, nothing `dropped`, empty `stoppedBy` and `questions`, `drift` `pass` or `skipped`, `crossRepo.verdict` `pass` or `null`, no critical or major `open` or in `crossRepo`): the
-bullets here in order, then section 5. Anything else: first read the file its row in
-the reference table names.
+bullets here in order, then section 5. Anything else: first read its row's file in
+the reference table.
 
 `open` in the ledger means no validator accepted
 it; it may be absent from `open` (a minor nobody re-raised, or an escalation
