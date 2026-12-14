@@ -188,7 +188,9 @@ for (const [id, x] of Object.entries(CF.workstreams || {})) {
 const CF_REPOS = STAGE === 'wholeBranch' ? {} : Object.fromEntries(Object.entries(CF.repos || {}).map(([repo, x]) => [norm(repo), x]))
 const checkPassed = (repo, passed) => {
   const k = passed && ['open', 'findings', 'questions', 'notes', 'escalations', 'churn'].find(f => !Array.isArray(passed[f]))
-  if (passed != null && !(passed.verdict === 'pass' && /^[0-9a-f]{7,40}$/.test(passed.sha || '') && !k)) throw new Error(`carryForward.repos ${repo}: passed must be the repo result of a passed whole-branch pass (verdict pass, a 7-40 hex sha${k ? `, ${k} an array` : ''})`)
+  // reviewedSha and finalSha, when present, steer the fixupFrom docs-only guard: '' or a hex sha only
+  const bad = passed && ['reviewedSha', 'finalSha'].find(f => passed[f] != null && !/^([0-9a-f]{7,40})?$/.test(passed[f]))
+  if (passed != null && !(passed.verdict === 'pass' && /^[0-9a-f]{7,40}$/.test(passed.sha || '') && !k && !bad)) throw new Error(`carryForward.repos ${repo}: passed must be the repo result of a passed whole-branch pass (verdict pass, a 7-40 hex sha${k ? `, ${k} an array` : ''}${bad ? `, ${bad} empty or a 7-40 hex sha` : ''})`)
 }
 for (const [repo, x] of Object.entries(CF_REPOS)) {
   if (!repoMap[repo]) throw new Error(`carryForward.repos: ${repo} has no workstream in this run`)

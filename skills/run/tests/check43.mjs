@@ -140,7 +140,8 @@ await t('fixupFrom over a carried pass without finalSha (an older full stage): t
   assert(/git diff --name-only [0-9a-f]+\.\.origin\/f[^]*anything but docs/.test(all['one validate'][0]), all['one validate'][0].slice(0, 900)) })
 await t('fixupFrom: a carried passed of the wrong shape is refused on a wholeBranch re-run', async () => {
   assert.match(await argErr({ stage: 'wholeBranch', carryForward: CF({ sha: 'zz' }), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }), /carryForward\.repos \/r\/one: passed must be/)
-  assert.equal(await argErr({ stage: 'wholeBranch', carryForward: CF({ sha: 'zz' }), workstreams: [ws('a')] }), '', 'an unscoped re-run does not read the carried passes') })
+  assert.equal(await argErr({ stage: 'wholeBranch', carryForward: CF({ sha: 'zz' }), workstreams: [ws('a')] }), '', 'an unscoped re-run does not read the carried passes')
+  for (const f of ['reviewedSha', 'finalSha']) assert.match(await argErr({ stage: 'wholeBranch', carryForward: CF({ [f]: 'zz' }), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }), new RegExp(`${f} empty or a 7-40 hex sha`)) })
 await t('fixupFrom after a full pass with a fix round: the docs-only check lists the delta from the pass\'s latest head, never its pre-fix review head', async () => {
   // the full stage: the whole-branch validator files a major, fix round 1 moves the head, the recheck passes, the fix is promoted
   const wbMajor = { 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1')] }), 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }) }
