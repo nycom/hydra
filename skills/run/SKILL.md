@@ -1,6 +1,6 @@
 ---
 name: run
-description: Hydra (formerly "delegate"), a multi-repo delegation workflow — parallel workstreams in worktrees, review/fix/validate cycles until clean, validated merges. Use when the user asks to implement with hydra or delegation, "in parallel", "spawn agents", "delegation run", "run this plan", or to execute a multi-repo/multi-workstream implementation plan.
+description: Hydra (formerly "delegate"), a multi-repo delegation workflow — parallel workstreams in worktrees, review (unless lite)/fix/validate cycles until clean, validated merges. Use when the user asks to implement with hydra or delegation, "in parallel", "spawn agents", "delegation run", "run this plan", or to execute a multi-repo/multi-workstream implementation plan.
 ---
 
 # Hydra
@@ -64,8 +64,8 @@ or major finding left**: nothing blocking in the latest review *and* nothing
 blocking left by the last validation. A converged review ends the loop early,
 named count or not — re-reviewing unchanged code is waste. A named count is a
 floor, not permission to merge dirty work: past it the workflow keeps cycling
-while a critical **or major** is open and flags `extended`. Hard cap: N+2 (3 by
-default), or 4 for `null`; `maxCycles` overrides it.
+while a critical **or major** is open and flags `extended`. Hard cap: N+2,
+or 4 for `null`; `maxCycles` overrides it.
 
 **Global rules the workflow enforces and you must too:** no AI attribution
 anywhere (no Co-Authored-By, no generated-with footers, no Claude mention, no

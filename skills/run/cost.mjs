@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Cost of one Workflow run from its Transcript dir: node cost.mjs <Transcript dir> [<coordinator session .jsonl>]
-// Prints {outputTokens, contextTokens, context, agents, wallMinutes, byStage, failed, unfinished}: byStage uses the evals
+// Prints {outputTokens, contextTokens, context, agents, wallMinutes, byStage, failed, unfinished, perAgent, toolCalls}: byStage uses the evals
 // run-file stage names; contextTokens sums input + cache creation + cache read tokens over every API call (reported,
 // not scored); context splits it into input, cacheWrite and cacheRead, which cost very different amounts;
 // coordinator (only with a session file) is that whole session's calls, output and context, never in the run totals; wallMinutes spans the first to the last transcript timestamp; failed = agents with a "failed"

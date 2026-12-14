@@ -1,6 +1,6 @@
 export const meta = {
   name: 'hydra',
-  description: 'Hydra run: implement workstreams in worktrees, review/fix/validate cycles until no critical or major is open, merge validated SHAs to feature branches with shared-file edits applied in order, whole-branch double review, cross-repo contract check, docs sync + docs validation',
+  description: 'Hydra run: implement workstreams in worktrees, review (unless lite)/fix/validate cycles, one by default and more while a critical or major stays open, merge validated SHAs to feature branches with shared-file edits applied in order, whole-branch double review, cross-repo contract check, docs sync + docs validation',
   whenToUse: 'Called by the hydra:run skill after it has decomposed the plan, cut and pushed the feature branches, and written one brief per workstream. stage "wholeBranch" re-validates and docs-syncs the current feature-branch tips after coordinator fix-ups.',
   phases: [
     { title: 'Implement', detail: 'one author per workstream in its own worktree off the feature branch' },
@@ -144,10 +144,11 @@ for (const w of W) (repoMap[w.repo] ||= { repo: w.repo, featureBranch: w.feature
 const REPOS = Object.values(repoMap)
 for (const r of REPOS)
   if (r.ws.some(w => w.featureBranch !== r.featureBranch || w.base !== r.base)) throw new Error(`${r.repo}: workstreams disagree on featureBranch/base`)
-// fixupFrom: a scoped wholeBranch re-run; each listed repo had a pass with an integrated review at its sha (that pass's reviewedSha),
-// so only the delta since it is judged, with no integrated review there. The first re-run after any code fix-up stays full: the script
-// cannot see a fix-up, so a sha it cannot tie to a later full pass gets a docs-only check from the validator (runRepo).
-if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <the reviewedSha of its last pass with an integrated review>}')
+// fixupFrom: a scoped wholeBranch re-run; each listed repo's sha is where its last check ends: after a docs-only fix-up, the last pass's
+// finalSha; after a later full wholeBranch pass, that pass's reviewedSha. Only the delta since it is judged, with no integrated review there.
+// The first re-run after any code fix-up stays full: the script cannot see a fix-up, so a sha it cannot tie to a later full pass gets a
+// docs-only check from the validator (runRepo).
+if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <after a docs-only fix-up, the last pass\'s finalSha; after a later full wholeBranch pass, its reviewedSha>}')
 if (A.fixupFrom != null && !A.carryForward) throw new Error('fixupFrom needs carryForward: the last full-stage result\'s carryForward, as on every wholeBranch re-run')
 const SINCE = Object.fromEntries(Object.entries(A.fixupFrom || {}).map(([repo, sha]) => [norm(repo), sha]))
 for (const [repo, sha] of Object.entries(SINCE)) {
@@ -185,12 +186,17 @@ for (const [id, x] of Object.entries(CF.workstreams || {})) {
 }
 // a wholeBranch re-run reads only the shared edits: its own pass settles the rest again
 const CF_REPOS = STAGE === 'wholeBranch' ? {} : Object.fromEntries(Object.entries(CF.repos || {}).map(([repo, x]) => [norm(repo), x]))
+const checkPassed = (repo, passed) => {
+  const k = passed && ['open', 'findings', 'questions', 'notes', 'escalations', 'churn'].find(f => !Array.isArray(passed[f]))
+  if (passed != null && !(passed.verdict === 'pass' && /^[0-9a-f]{7,40}$/.test(passed.sha || '') && !k)) throw new Error(`carryForward.repos ${repo}: passed must be the repo result of a passed whole-branch pass (verdict pass, a 7-40 hex sha${k ? `, ${k} an array` : ''})`)
+}
 for (const [repo, x] of Object.entries(CF_REPOS)) {
   if (!repoMap[repo]) throw new Error(`carryForward.repos: ${repo} has no workstream in this run`)
   if (x.shared != null && !Array.isArray(x.shared)) throw new Error(`carryForward.repos ${repo}: shared must be an array`)
-  const k = x.passed && ['open', 'findings', 'questions', 'notes', 'escalations', 'churn'].find(f => !Array.isArray(x.passed[f]))
-  if (x.passed != null && !(x.passed.verdict === 'pass' && /^[0-9a-f]{7,40}$/.test(x.passed.sha || '') && !k)) throw new Error(`carryForward.repos ${repo}: passed must be the repo result of a passed whole-branch pass (verdict pass, a 7-40 hex sha${k ? `, ${k} an array` : ''})`)
+  checkPassed(repo, x.passed)
 }
+// a scoped re-run reads the carried passes' shas for its docs-only guard (runRepo), so their shape is checked there too
+if (A.fixupFrom != null) for (const [repo, x] of Object.entries(CF.repos || {})) checkPassed(norm(repo), x?.passed)
 // restored ids get a p: prefix, so a restarted review's new c1-F1 (or a re-merge's S-<id>-m1-F1) never collides with the earlier call's
 const prior = f => ({ ...f, id: `p:${f.id}` })
 const CF_WS = Object.fromEntries(Object.entries(CF.workstreams || {}).map(([id, x]) => [id, Object.fromEntries(['handed', 'open', 'findings'].map(k => [k, (x[k] || []).map(prior)]))]))
@@ -1059,8 +1065,9 @@ async function runRepo(r, mine) {
   const since = SINCE[r.repo] // a scoped fix-up re-run: the integrated review ran on an earlier pass
   // since is a sha of the full stage's own pass (reviewed, validated or final), or that stage never passed: no later full pass is known,
   // so only a docs-only delta may be scoped. It is listed from the pass's latest head, so the pass's own fix rounds never count against it.
+  // A pass carried without finalSha (an older full stage) cannot tell its own shas from a later pass's, so it gets the docs-only check too.
   const cfPass = Object.entries(CF.repos || {}).find(([k]) => norm(k) === r.repo)?.[1]?.passed
-  const docsOnly = since && (!cfPass || [cfPass.reviewedSha, cfPass.sha, cfPass.finalSha].some(x => same(since, x)))
+  const docsOnly = since && (!cfPass || !cfPass.finalSha || [cfPass.reviewedSha, cfPass.sha, cfPass.finalSha].some(x => same(since, x)))
   const docsFrom = cfPass ? cfPass.finalSha || cfPass.sha : since
   // the merged tip re-runs the checks of every merged workstream (a dropped one already merged stays on the branch), each command once
   const onTip = merged.map(w => byId[w.id])
