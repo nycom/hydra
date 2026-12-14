@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url'
 
 const STAGES = ['implement', 'review', 'fix', 'validate', 'merge', 'wholeBranch', 'contracts', 'docs']
 const PHASE = { Implement: 'implement', Merge: 'merge', 'Whole-branch': 'wholeBranch', Contracts: 'contracts', 'Drift audit': 'contracts', 'Docs sync': 'docs' } // the drift audit is a cross-repo read like the contract check
-const stageOf = ({ label = '', phase }) => PHASE[phase] || (phase === 'Review cycles' && label.replace(/ attempt \d+$/, '').match(/ (review|fix|validate) c\d+$/)?.[1])
+// solo: a part's probe and recheck validate, the one fixer's round fixes
+const SOLO = { probe: 'validate', recheck: 'validate', fix: 'fix' }
+const stageOf = ({ label = '', phase }) => { const l = label.replace(/ attempt \d+$/, ''); return PHASE[phase] || (phase === 'Review cycles' && (l.match(/ (review|fix|validate) c\d+$/)?.[1] || SOLO[l.match(/^(?:health )?(?:.+ (probe)|.+ (recheck) r\d+|solo (fix) r\d+)$/)?.slice(1).find(Boolean)])) }
 const lines = f => readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
 
 // a streamed message repeats its id; its last usage line is the final count

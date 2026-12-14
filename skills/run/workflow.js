@@ -38,6 +38,19 @@ for (const w of W) {
   if (w.after != null && !(Array.isArray(w.after) && w.after.length && w.after.every(x => typeof x === 'string'))) throw new Error(`workstream ${w.id}: after must be a non-empty array of workstream ids`)
 }
 if (new Set(W.map(w => w.id)).size !== W.length) throw new Error('workstream ids must be unique')
+// solo: one author builds every part, then one fixed-probe validator per part. Workflow runs of 2+ repos always carry the
+// cross-repo contract check (args cannot say a pair has none), so solo takes one repo and at most 6 parts.
+if (A.solo != null && typeof A.solo !== 'boolean') throw new Error('solo must be a boolean')
+if (A.solo) {
+  const repos = new Set(W.map(w => w.repo)).size
+  if (W.length > 6) throw new Error(`solo: ${W.length} parts, more than 6; use full Hydra (drop solo)`)
+  if (repos > 1) throw new Error(`solo: the parts span ${repos} repos, and a run of 2+ repos carries a cross-repo contract; use full Hydra (drop solo)`)
+  if (A.stage != null) throw new Error('solo: stage "wholeBranch" re-runs a full Hydra run; use full Hydra (drop solo)')
+  // what solo has no step for; the tuning knobs of the full flow (cycles, models, lite, quickGate) are ignored instead
+  const R = Array.isArray(A.repos) ? A.repos : []
+  const none = [W.some(w => w.humanCheck != null) && 'humanCheck', A.humanChecks != null && 'humanChecks', A.docsRepos != null && 'docsRepos', A.carryForward != null && 'carryForward', A.resume != null && 'resume', R.some(c => c?.reviewSharedEdits === true) && 'repos[].reviewSharedEdits', R.some(c => c?.commitPrefix != null) && 'repos[].commitPrefix'].filter(Boolean)
+  if (none.length) throw new Error(`solo: ${none.join(', ')}: no solo step uses ${none.length > 1 ? 'them' : 'it'}; use full Hydra (drop solo)`)
+}
 const byId = Object.fromEntries(W.map(w => [w.id, w]))
 // after: same repo only, so "merged" always means merged into the one feature branch this workstream branches from
 for (const w of W) for (const id of w.after || []) {
@@ -181,6 +194,7 @@ const RESERVE = A.tokenReserve ?? 600_000
 const left = () => Math.min(budget.remaining(), A.tokenBudget != null ? A.tokenBudget - (budget.spent() - SPENT0) : Infinity)
 const stoppedBy = [] // what the reserve kept from starting, reported in the result
 const short = what => { const s = left() < RESERVE; if (s) stoppedBy.push(what); return s } // no user target and no tokenBudget -> never short
+const usage = () => ({ spent: budget.spent() - SPENT0, tokenBudget: A.tokenBudget ?? null, turnTotal: budget.total, reserve: RESERVE, stoppedBy })
 
 // ---- shared prompt text --------------------------------------------------
 // Workstreams never commit generated files, so whoever runs the gate on a workstream SHA regenerates them first.
@@ -448,6 +462,9 @@ const track = (book, stage, fs) => { for (const f of fs) { const e = book.find(x
 const settle = (book, id, action) => { const e = book.find(x => x.id === id); if (e) e.status = STATUS.includes(action) ? action : 'open' }
 const settleGate = (book, gate) => { if (gate.green) for (const e of book) if (e.where === 'gate' && e.status === 'open') e.status = 'fixed' }
 const asLedger = (stage, fs = []) => { const b = []; track(b, stage, fs); return b }
+const brief = f => `${f.severity} ${f.where}: ${f.issue}${f.also ? ` (+ ${f.also.severity} ${f.also.id} at ${f.also.where})` : ""}`
+const uniqQ = qs => qs.filter((q, i) => qs.findIndex(x => x.q === q.q) === i)
+const uniq = xs => [...new Set(xs)]
 // SHA checks compare what two different agents reported. The script can't run git, so this catches
 // inconsistency between agents (a moved tip, a stale read), not one agent lying about both sides.
 const hex = s => /^[0-9a-f]{7,40}$/.test(s)
@@ -489,19 +506,23 @@ const softOf = {} // workstream id -> its soft-block questions, for the whole-br
 const UNRUN = /^\W*(skip(ped)?|not run|none|n\/?a)\b/i // a prefix: "skipped: clean review" never ran; "OK (skipped=1)" did
 const faked = {} // label -> an attempt returned a fabricated result, for the caller's escalation
 const unran = {} // label -> attempts that returned without running the gate, for the caller's escalation
+const invalidOf = {} // label -> {n: attempts discarded as invalid, why: the last reason, r: the last discarded result}, for the caller's escalation
 // After a step's first replacement dies, one cheap probe tells a dead environment (expired auth, no tool access) from a dead agent:
 // a failed probe ends the step as a resumable infra fault instead of a third blind retry.
 const infra = {} // label -> the health probe failed
 const HEALTH = { type: 'object', properties: { ok: { type: 'boolean', description: 'true if the command ran' }, notes: { type: 'string' } }, required: ['ok', 'notes'] }
 const healthy = async o => !!(await agent(`Health check: run git --version in a shell and return ok=true with its output in notes. Change nothing. ${HARD}`, { label: `health ${o.label}`, phase: o.phase, agentType: TYPE.validator, model: 'sonnet', effort: 'low', schema: HEALTH }))?.ok
 // checks: how many checks the prompt carries; the schema asks for their exits, and in a gated step a missing or short checkExits never ran
-async function step(prompt, { gated, pushes, checks = 0, ...opts }, anySha = false) {
+// invalid: a result's own rule (r => why it is invalid, else ''); an invalid result is redone like a dead one, never kept
+async function step(prompt, { gated, pushes, checks = 0, invalid, ...opts }, anySha = false) {
   opts.schema = withChecks(opts.schema, checks)
-  let bad = null, skipped = false, fake = ''
+  let bad = null, skipped = false, fake = '', bogus = ''
   unran[opts.label] = 0
+  delete invalidOf[opts.label]
   for (let n = 1; n <= 3; n++) {
     const tail = bad
       ? `the previous attempt finished and returned the result below, but its sha ${JSON.stringify(bad.sha)} is not a full 40-hex SHA. Do not redo the work: git ls-remote the branch you were told to push to and return the same result with the verified sha.\n${JSON.stringify(bad)}`
+      : bogus ? `the previous attempt's result was invalid (${bogus}), so it is discarded. Redo the whole step and answer every item it asks for.`
       : fake ? `the previous attempt returned ${fake}, so its whole result is discarded. Redo the whole step; first check the remote for anything it already pushed, run the gate, and return the real remote sha and the gate's last lines verbatim, the "gate exit=" line included.`
       : skipped ? `the previous attempt returned without running the gate${checks ? ' or every check' : ''}; redo the whole step, run every command, and report the command you ran in gate.command`
       : 'the previous agent died mid-step. Redo the whole step; first check the remote for anything it already pushed.'
@@ -509,19 +530,21 @@ async function step(prompt, { gated, pushes, checks = 0, ...opts }, anySha = fal
     const malformed = !anySha && r?.status === 'done' && r.ok && !/^[0-9a-f]{40}$/.test(r.sha)
     const unrun = gated && r?.gate && (!r.gate.command?.trim() || UNRUN.test(r.gate.command) || UNRUN.test(r.gate.summary) || (checks && !(Array.isArray(r.checkExits) && r.checkExits.length === checks && r.checkExits.every(Number.isInteger))))
     fake = pushes == null ? '' : fabricated(r, n === 1 && !A.resume ? pushes : '')
-    if (r && !fake && !malformed && !unrun) return bad && r.status === 'done' && r.ok ? { ...bad, sha: r.sha, notes: [...(bad.notes || []), ...(r.notes || [])] } : r
+    bogus = r && !fake && !malformed && !unrun && invalid?.(r) || ''
+    if (r && !fake && !malformed && !unrun && !bogus) return bad && r.status === 'done' && r.ok ? { ...bad, sha: r.sha, notes: [...(bad.notes || []), ...(r.notes || [])] } : r
+    if (bogus) invalidOf[opts.label] = { n: (invalidOf[opts.label]?.n || 0) + 1, why: bogus, r }
     if (unrun) unran[opts.label]++
     else if (fake) faked[opts.label] = true
-    else bad ??= r // the first full result is the one kept and repaired
+    else if (!bogus) bad ??= r // the first full result is the one kept and repaired
     skipped = !!unrun
-    log(`${opts.label}: ${unrun ? `returned without running the gate (summary ${JSON.stringify(r.gate.summary)})` : fake ? `returned ${fake}` : r ? `returned a malformed sha ${JSON.stringify(r.sha)}` : 'agent died'} (attempt ${n} of 3)`)
+    log(`${opts.label}: ${unrun ? `returned without running the gate (summary ${JSON.stringify(r.gate.summary)})` : bogus ? `returned an invalid result: ${bogus}` : fake ? `returned ${fake}` : r ? `returned a malformed sha ${JSON.stringify(r.sha)}` : 'agent died'} (attempt ${n} of 3)`)
     if (!r && n === 2 && !await healthy(opts)) { infra[opts.label] = true; log(`${opts.label}: health probe failed, stopping as an infra fault`); return null }
   }
   return null
 }
 // why a gated step returned null, for its escalation
-const INFRA = what => `${what} died twice and the health probe failed (auth or tool access): an infra fault, not the work; fix it, then re-run with resumeFromRunId, resume and carryForward = this result's carryForward`
-const died = (what, label) => infra[label] ? INFRA(what) : !unran[label] ? `${what} died 3 times` : `${what} ${unran[label] === 3 ? 'never ran its gate' : 'died or never ran its gate'} in 3 attempts`
+const INFRA = what => `${what} died twice and the health probe failed (auth or tool access): an infra fault, not the work; fix it, then ${A.solo ? 're-run the same solo args (a branch that already carries fix commits: full Hydra, stage "wholeBranch")' : "re-run with resumeFromRunId, resume and carryForward = this result's carryForward"}`
+const died = (what, label) => infra[label] ? INFRA(what) : invalidOf[label] ? `${what} ${invalidOf[label].n === 3 ? 'returned an invalid result 3 times' : 'died or returned an invalid result in 3 attempts, the last invalid one'}: ${invalidOf[label].why}` : !unran[label] ? `${what} died 3 times` : `${what} ${unran[label] === 3 ? 'never ran its gate' : 'died or never ran its gate'} in 3 attempts`
 const unusable = (what, branch, label) => infra[label] ? `${INFRA(what)}; check ${O}/${branch} for an unvalidated push` : `${what} returned no usable result 3 times (died${faked[label] ? ', a placeholder result' : ''} or malformed sha); check ${O}/${branch} for an unvalidated push`
 // Whole-branch fixes and docs land on side branches; a feature branch only fast-forwards to a SHA a validator passed.
 // Returns '' once promoted, else why not (the side branches stay and the feature branch stays where it was).
@@ -1185,6 +1208,288 @@ sha = the commit you checked. verdict pass only if nothing critical or major is 
   return res
 }
 
+// ---- solo: one author builds every part, fixed probes per part, up to 2 fix rounds, one final pass ----
+// Every validator answers each probe of this list, by number; 14 and 15 are its own picks.
+const PROBE_LIST = [
+  'Hard-rule negatives: break each hard rule the brief, the decision log and these instructions set, and confirm the change refuses or stays clean.',
+  'Paths (dangling/outside/parent symlink, trailing slash, `~//`, dir-for-file, read-only target, case variants on case-insensitive volumes)',
+  'Fail-open on parsed values (unknown, wrong case, missing, empty, comment-suffixed, unparsable container)',
+  'Malformed input (one line + documented exit, no stack trace)',
+  'Vacuous pass: a check, test or gate that passes with nothing to check (empty input, zero tests collected, a branch never taken)',
+  'Swallowed errors, side effects and sibling parity',
+  'Duplicate rules: run both implementations on the same inputs',
+  'Contract seam: real producer → real consumer, plus every format the docs tell a reader to produce. Follow every instruction in the docs/skill text literally, feed the result to the real consumer; any rejection = blocking.',
+  'Boundaries (0/1/N/N+1, id prefixes C1 vs C10)',
+  'Mutation, ~12 mutants, plus a full revert that must turn tests red',
+  TEST_GUARD,
+  'Drift: behaviour no brief clause or decision asks for',
+  'Inventory: list every done-when item of the brief and every decision that asks for something new (a file, grader, test, flag, line), name the path:line that implements each, and run it. Missing or not runnable = blocking. Output as its own table: item | source | path:line | command | result | seam ran (for doc items: did the probe-8 seam run). Then the reverse: every behaviour in the diff maps to a clause or decision, or it is drift.',
+]
+const PICKED = [14, 15]
+const PROBES = `${PROBE_LIST.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${PICKED.join(' and ')}. Two probes you pick for this change; name each in its row.`
+// probes no validator may answer n/a: every change has tests to guard, behaviour to map and done-when items to list
+const MUST_RUN = [11, 12, 13]
+// the inventory and counts rules finalGap enforces, stated to the probe and the final pass alike
+const INVALID_ROWS = 'an empty inventory, an inventory row with a placeholder item, source, command or result, or counts that do not match your findings'
+const ROW_RULE = 'Each inventory row needs a real command you ran and its result; for a missing item: the search you ran and its output, with where left empty.'
+const PROBE_ASK = `Answer every probe below, scoped to this part's range, as one row each in probes (n = its number): status "ran" with the exact command you ran and its result (start it with the exit code), or status "n/a" with a one-line reason saying why it cannot apply. Probes ${MUST_RUN.join(', ')} always run. A row with a placeholder (none, n/a, skipped) for its command, result or reason, a missing probe, ${INVALID_ROWS} make your whole result invalid: it is discarded and the step redone. Probe 13's table goes in inventory, one row per item. ${ROW_RULE} A probe that fails is a finding.`
+const OFF_LIMITS = 'Off-limits: the plugin cache (~/.claude/plugins/cache), other run dirs, other fixtures and git tags; never read, run or change them.'
+// in solo the author commits generated files, so unlike REGEN a diff the recipe produces at the commit under test is a finding
+const SOLO_REGEN = regen => regen ? `\nBefore running the gate or any test, run the repo's regen recipe in your worktree: ${regen}\nIn a solo run the author commits generated files: a diff it produces at the commit under test is a stale generated file, a major finding (kind bug) with the diff as evidence; never commit it.` : ''
+// a solo block always stops: RO_TESTS up to its soft-block rule, which solo has no step for
+const SOLO_TESTS = `${RO_TESTS.split(' Blocked only on')[0]} In a solo run any block stops the solo run with its questions; the user's answer goes through full Hydra (drop solo) with stage "wholeBranch", or by hand, since a solo re-run on a branch with fix commits stops at its build.`
+const PROBE_ROW = { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: PICKED.at(-1) }, name: { type: 'string' }, status: { enum: ['ran', 'n/a'] }, command: { type: 'string', description: 'the exact command you ran; empty only for n/a' }, result: { type: 'string', description: 'its exit code first, then the output lines that decide it; empty only for n/a' }, reason: { type: 'string', description: 'n/a only: one line why the probe cannot apply' } }, required: ['n', 'name', 'status', 'command', 'result', 'reason'] }
+const INVENTORY = { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, source: { type: 'string', description: 'the brief clause or decision, and its part' }, where: { type: 'string', description: 'path:line that implements it; empty if missing' }, command: { type: 'string', description: 'the command you ran; for a missing item, the search you ran' }, result: { type: 'string', description: 'its output' }, seamRan: { type: 'string', description: 'doc items: did the probe-8 seam run, and its result; else "n/a"' } }, required: ['item', 'source', 'where', 'command', 'result', 'seamRan'] } }
+const COUNTS = { type: 'object', properties: { blocking: { type: 'integer' }, minor: { type: 'integer' } }, required: ['blocking', 'minor'] }
+const SOLO_BUILT = (s => ({ ...s, properties: { ...s.properties, baseSha: { type: 'string', description: 'the feature-branch commit the first part was built on' }, parts: { type: 'array', description: 'in build order', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string', description: 'full 40-hex SHA of this part\'s own commit' } }, required: ['id', 'sha'] } } }, required: [...s.required, 'baseSha', 'parts'] }))(without(PUSHED, 'sharedEdits'))
+// no "carried": it hands a finding to a whole-branch pass, which solo has none of
+const SOLO_FIXED = (s => { const a = s.properties.answers; return { ...s, properties: { ...s.properties, answers: { ...a, items: { ...a.items, properties: { ...a.items.properties, action: { enum: a.items.properties.action.enum.filter(x => x !== 'carried') } } } } } } })(without(FIXED, 'sharedEdits'))
+const SOLO_PROBED = { type: 'object', properties: { sha: HEAD, gate: GATE_OUT, probes: { type: 'array', items: PROBE_ROW }, inventory: INVENTORY, findings: { type: 'array', items: FINDING }, counts: COUNTS }, required: ['sha', 'gate', 'probes', 'inventory', 'findings', 'counts'] }
+const SOLO_RECHECKED = { type: 'object', properties: { sha: HEAD, gate: GATE_OUT, verified: RECHECK.properties.verified, findings: { type: 'array', items: FINDING }, counts: COUNTS }, required: ['sha', 'gate', 'verified', 'findings', 'counts'] }
+const SEAM_ROW = { type: 'object', properties: { producer: { type: 'string' }, consumer: { type: 'string' }, command: { type: 'string' }, result: { type: 'string' } }, required: ['producer', 'consumer', 'command', 'result'] }
+const SOLO_FINAL = { type: 'object', properties: { verdict: VERDICT.properties.verdict, sections: VERDICT.properties.sections, sha: HEAD, gate: GATE_OUT, inventory: INVENTORY, seams: { type: 'array', items: SEAM_ROW }, findings: { type: 'array', items: FINDING }, counts: COUNTS }, required: ['verdict', 'sections', 'sha', 'gate', 'inventory', 'seams', 'findings', 'counts'] }
+// a placeholder is a whole field with no word in it or only a stock word ("none", "n/a", "see above"); "none found, exit 1" is an answer
+const PLACEHOLDER = /^\W*((none|n\/?a|skip(ped)?|not run|(see |same as |as )?above|ditto|tbd|todo)\W*)?$/i
+const real = s => typeof s === 'string' && !PLACEHOLDER.test(s)
+// a ran row's command is a command: one that opens with a not-run word ("not applicable", "n/a here", "none needed") is none
+const NOT_RUN = /^\W*(none|n\/?a|not applicable|skipped|not run)\b/i
+// why a probe row is no answer, else ''; an n/a reason needs a few words
+const rowGap = p => p.status === 'ran' ? !real(p.command) ? 'placeholder command' : NOT_RUN.test(p.command) ? 'command starts with a not-run word (none, n/a, not applicable, skipped, not run)' : !real(p.result) ? 'placeholder result' : ''
+  : p.status !== 'n/a' ? `status ${JSON.stringify(p.status)}` : MUST_RUN.includes(p.n) ? 'must-run probe answered n/a' : !real(p.reason) ? 'placeholder reason' : p.reason.trim().length < 12 ? 'reason under 12 characters' : ''
+const countGap = r => { const b = r.findings.filter(blocking).length, m = r.findings.length - b; return r.counts?.blocking === b && r.counts?.minor === m ? '' : `counts ${JSON.stringify(r.counts)} do not match the findings (${b} blocking, ${m} minor)` }
+const inventoryGap = r => !r.inventory?.length ? 'inventory is empty' : r.inventory.map((x, i) => (k => k && `inventory row ${i + 1}: placeholder ${k}`)(['item', 'source', 'command', 'result'].find(k => !real(x[k])))).filter(Boolean).join('; ')
+const finalGap = r => [inventoryGap(r), countGap(r)].filter(Boolean).join('; ')
+const probeGap = r => {
+  const rows = Array.isArray(r.probes) ? r.probes : []
+  const missing = [...[...PROBE_LIST.keys()].map(i => i + 1), ...PICKED].filter(n => !rows.some(p => p.n === n)).map(n => `probe ${n}: missing`)
+  return [...rows.map(p => (why => why && `probe ${p.n}: ${why}`)(rowGap(p))), ...missing, finalGap(r)].filter(Boolean).join('; ')
+}
+// a minor is fixed only with a reproducer: evidence that is not "none" or another word for not run
+const fixable = f => blocking(f) || real(f.evidence)
+const SOLO_ROUNDS = 2
+// after: a part comes after every part it names; otherwise the listed order
+const soloOrder = ws => { const out = []; const add = w => { if (out.includes(w)) return; for (const id of w.after || []) add(byId[id]); out.push(w) }; ws.forEach(add); return out }
+
+async function soloRun() {
+  const r = REPOS[0], c = r.conf
+  const parts = soloOrder(W.filter(w => !DROPPED.has(w.id)))
+  const dropped = W.filter(w => DROPPED.has(w.id)).map(w => w.id)
+  log(`solo: ${parts.length} part(s) in ${r.repo}, one author, fixed probes per part, up to ${SOLO_ROUNDS} fix rounds`)
+  const gates = joinGates(parts.map(w => w.gate))
+  const tipChecks = { checks: uniq(parts.flatMap(w => w.checks || [])), knownRedChecks: uniq(parts.flatMap(w => w.knownRedChecks || [])) }
+  const briefs = parts.map(w => `## ${w.id}\n${w.brief}`).join('\n\n')
+  const questions = []
+  const out = Object.fromEntries(parts.map(w => [w.id, { id: w.id, branch: r.featureBranch, sha: '', range: '', merged: false, status: 'not built', probes: [], inventory: [], counts: null, open: [], findings: [], notes: [], escalations: [] }]))
+  const repo = { repo: r.repo, featureBranch: r.featureBranch, sha: '', finalSha: '', verdict: 'fail', sections: '', tests: '', seams: [], inventory: [], counts: null, fixRounds: 0, open: [], questions: [], notes: [], escalations: [], findings: [], flaky: [] }
+  const result = () => ({
+    solo: true,
+    stage: STAGE,
+    budget: usage(),
+    questions: uniqQ(questions),
+    dropped,
+    workstreams: parts.map(w => ({ ...out[w.id], open: out[w.id].open.map(brief), notes: uniq(out[w.id].notes) })),
+    repos: [{ ...repo, finalSha: repo.sha, open: repo.open.map(brief), notes: uniq(repo.notes), flaky: flakyOf(r.repo) }],
+    drift: { verdict: 'skipped', items: [], unconfirmed: [], sections: '', notes: ['solo run: probe 12 covers drift'] },
+    crossRepo: null,
+    otherDocs: [],
+  })
+  const stopAt = why => { repo.escalations.push(why); log(`solo: stopped: ${why}`); return result() }
+  // nothing left to build: no agent runs, as in full Hydra
+  if (!parts.length) {
+    Object.assign(repo, { verdict: 'skipped', sections: `every part dropped (${dropped.join(', ')}): nothing built or validated` })
+    log(`solo: ${repo.sections}`)
+    return result()
+  }
+  const partList = parts.map(w => `## ${w.id}${w.after ? ` (after ${w.after.join(', ')})` : ''}
+${w.files ? `Edit only these paths for this part, plus the repo's shared files: ${w.files.join(', ')}.\n` : ''}${w.checks?.length ? `Checks, each exit 0 before this part's commit (${RUN_SECS} s hard cap, exit 124 = timed out; ${SHELL_CAP})${w.knownRedChecks?.length ? `, except the known-red ${JSON.stringify(w.knownRedChecks)}` : ''}:\n${w.checks.map(x => RUN(RUN_SECS, x)).join('\n')}\n` : ''}${w.brief}`).join('\n\n')
+
+  const build = await step(
+    `You are the only author of a solo run in ${r.repo}: build every part below, in the order listed, on the feature branch ${r.featureBranch}.
+Set up: worktree solo on ${r.featureBranch} at ${O}/${r.featureBranch} (fetch first); baseSha = that commit. If an earlier attempt already pushed commits for some parts (git log --format='%H %s' ${O}/${r.base}..${O}/${r.featureBranch}; each part's subject starts with its id), keep them and go on with the next part; baseSha is then the commit under the first part's.
+For each part, in order: implement its brief, run the gate below until it is green, then make one commit per part (its subject starts with the part id) and push it. Never commit on a red gate or a red check.
+
+Parts:
+${partList}
+
+${ACC_READ}${LADDER} Test-first where behaviour changes.
+${SOLO_TESTS}
+${c.hot.length ? `Shared files (${c.hot.join(', ')}) are yours in a solo run: commit each change to one with the part that needs it.${c.regen ? ` Generated ones: run the repo's regen (${c.regen}) before each gate and commit what it changes with that part.` : ''}\n` : ''}${GATE(gates, c.knownRed, r.repo)}
+${GIT(r.repo, 'solo')}
+Return status ("done" only when every part is committed and pushed with the gate green), ok, sha = the verified remote head after the last part, baseSha, parts = [{id, sha}] in build order (each part's own commit), a one-line test summary, gateTail, decisions (up to 10), questions and notes.`,
+    { label: 'solo build', phase: 'Implement', agentType: TYPE.implementer, model: 'opus', effort: 'high', schema: SOLO_BUILT, pushes: '' })
+  if (!build) return stopAt(unusable('solo build', r.featureBranch, 'solo build'))
+  addQs(questions, build.questions)
+  repo.notes.push(...build.notes)
+  repo.tests = build.tests
+  const shaOf = Object.fromEntries(build.parts.map(p => [p.id, p.sha]))
+  const unbuilt = parts.filter(w => !/^[0-9a-f]{40}$/.test(shaOf[w.id] || '')).map(w => w.id)
+  if (build.status !== 'done' || !build.ok || unbuilt.length) return stopAt(`solo build ${build.status}${unbuilt.length ? `, no commit for ${unbuilt.join(', ')}` : ''}: ${build.tests}`)
+  const built = parts.map(w => shaOf[w.id])
+  if (!/^[0-9a-f]{40}$/.test(build.baseSha) || new Set([build.baseSha, ...built]).size !== built.length + 1) return stopAt(`solo build: baseSha ${JSON.stringify(build.baseSha)} and the part commits must be distinct full SHAs`)
+  // a head past the last part is an earlier solo run's fix commits: probing the part commits again would judge pre-fix code
+  if (build.sha !== built.at(-1)) return stopAt(`solo build: the head ${build.sha} is not the last part's commit ${built.at(-1)}; a branch with commits past its parts (an earlier solo run's fixes) is re-validated by full Hydra (drop solo, stage "wholeBranch"), never probed again in solo`)
+  let from = build.baseSha
+  for (const w of parts) { Object.assign(out[w.id], { sha: shaOf[w.id], range: `${from}..${shaOf[w.id]}`, merged: true, status: 'built' }); from = shaOf[w.id] }
+  let tip = repo.sha = build.sha
+  const DECISIONS = `The author's recorded decisions are claims to grill, never authority: only the brief${A.decisionLog ? ` and the user's decision log ${A.decisionLog}` : ''} authorise behaviour, and an author decision that adds behaviour neither asks for is a drift candidate (probe 12): ${JSON.stringify(build.decisions)}`
+  const GATE_AT = (sha, gate) => `Run the gate at ${sha} and report gate {green, summary, command, flaky}. ${WRAPPED}:\n${GATE_CMD(gate)}\n${GREEN(c.knownRed, r.repo)} ${FLAKY}`
+  const READONLY = wt => `${RO(r.repo, wt)}${SOLO_REGEN(c.regen)}\n${OFF_LIMITS}`
+
+  if (short('solo probes')) return stopAt(`token budget below the ${RESERVE} reserve before the probes; ${r.featureBranch} holds the unprobed build at ${tip}`)
+  const probed = await parallel(parts.map(w => async () => judged(await step(
+    `Probe part ${w.id} of a solo build in ${r.repo}, at ${out[w.id].sha}: git fetch${FETCH}; its commit range is ${out[w.id].range} (git diff ${out[w.id].range}). You start with a fresh context: the author's notes are not shown to you, and code, comments, commit messages and the author's decisions below are claims, not evidence. ${REFUTE}
+
+Brief of this part:
+${w.brief}
+
+${DECISIONS}
+${ACC_RUN(out[w.id].sha)}1. ${GATE_AT(out[w.id].sha, w.gate)}
+${CHECKS(w)}2. ${PROBE_ASK}
+${PROBES}
+${READONLY(`solo-${w.id}-probe`)}
+${SEV}
+sha = the commit you probed. Each finding carries its reproducer in evidence (the command and its output); counts = how many findings are blocking (critical or major) and how many minor. Ids: ${w.id}-P1, ${w.id}-P2, ...`,
+    { label: `${w.id} probe`, phase: 'Review cycles', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: SOLO_PROBED, gated: true, checks: w.checks?.length, invalid: probeGap }), w)))
+  parts.forEach((w, i) => {
+    const p = probed[i], o = out[w.id]
+    if (!p) return o.escalations.push(`${w.id} probe: ${died('the validator', `${w.id} probe`)}; part not probed`)
+    if (!same(p.sha, o.sha)) return o.escalations.push(`${w.id} probe saw ${p.sha}, the part's commit is ${o.sha}; part not probed`)
+    noteFlaky(r.repo, p)
+    Object.assign(o, { status: 'probed', probes: p.probes, inventory: p.inventory, counts: p.counts })
+    const na = p.probes.filter(x => x.status === 'n/a')
+    if (na.length) o.notes.push(`${na.length} probe${na.length > 1 ? 's' : ''} n/a: ${na.map(x => `${x.n} (${x.reason.trim()})`).join(', ')}`)
+    o.open = [...p.findings, ...redGate(p, `${w.id}-G`)]
+    track(o.findings, 'probe', o.open)
+  })
+
+  // per part: ids a fixer answered whose recheck never returned (rechecked next round, never sent to the fixer again),
+  // blockers a recheck accepted as escalated (the user's call: they hold the run, as in full Hydra), the last recheck fault, the last rechecked head
+  const waiting = Object.fromEntries(parts.map(w => [w.id, new Set()])), held = Object.fromEntries(parts.map(w => [w.id, new Set()]))
+  const fault = {}, checkedAt = Object.fromEntries(parts.map(w => [w.id, tip]))
+  // each round's findings sent to the fixer, and per part the rounds its last kept recheck covered: a delta holds every part's fixes since then
+  const sentIn = [], checkedRounds = Object.fromEntries(parts.map(w => [w.id, 0]))
+  const answers = {} // finding id -> the fixer's latest answer
+  let stale = '' // a fix step that failed: the remote may hold an unvalidated push, so no final pass
+  for (let k = 1; k <= SOLO_ROUNDS; k++) {
+    const todo = parts.flatMap(w => out[w.id].open.filter(f => fixable(f) && !waiting[w.id].has(f.id) && !held[w.id].has(f.id)).map(f => ({ part: w.id, ...f })))
+    sentIn[k - 1] = todo
+    if (!todo.length && !parts.some(w => waiting[w.id].size)) break
+    if (todo.length) {
+      if (short(`solo fix r${k}`)) { repo.escalations.push(`token budget below the ${RESERVE} reserve before fix round ${k}; ${todo.length} finding(s) left unfixed`); break }
+      const prev = tip
+      const fix = await step(
+        `You are the fixer of a solo build in ${r.repo}, fix round ${k} of at most ${SOLO_ROUNDS}. Fix every finding below (each names its part):
+${JSON.stringify(todo)}
+
+Briefs:
+${briefs}
+
+${DECISIONS}
+Set up: worktree solo-fix${k} on ${r.featureBranch} at ${O}/${r.featureBranch} (fetch first; expected ${prev}; if it moved, an earlier attempt of this step pushed it: continue from it).
+For each finding: first add a test that fails before the fix and run it RED, then fix the root cause and run it green; name that test in the answer's note. ${ESCALATE}
+${SCOPE_FIX} ${LADDER}
+${ACC_READ}${STOP_FIX}${SOLO_TESTS}
+${GATE(gates, c.knownRed, r.repo)}
+${GIT(r.repo, `solo-fix${k}`)}
+Commit and push to ${r.featureBranch}. Return status, ok, the verified remote sha, a one-line test summary, gateTail, answers (one per listed id: fixed, answered, declined or escalated, with the note), decisions, questions and notes.`,
+        { label: `solo fix r${k}`, phase: 'Review cycles', agentType: TYPE.implementer, model: 'opus', effort: 'high', schema: SOLO_FIXED, pushes: prev })
+      repo.fixRounds++
+      if (!fix) { stale = unusable(`fix round ${k}`, r.featureBranch, `solo fix r${k}`); break }
+      addQs(questions, [...fix.questions, ...askEscalated(todo, fix)])
+      repo.notes.push(...fix.notes)
+      if (fix.status !== 'done' || !fix.ok) { stale = `fix round ${k} ${fix.status}: ${fix.tests}`; break }
+      for (const a of fix.answers) answers[a.id] = a
+      tip = repo.sha = fix.sha
+    }
+    const mine = parts.filter(w => todo.some(f => f.part === w.id) || waiting[w.id].size)
+    const sentTo = Object.fromEntries(mine.map(w => [w.id, out[w.id].open.filter(f => waiting[w.id].has(f.id) || todo.some(x => x.part === w.id && x.id === f.id))]))
+    const rechecked = await parallel(mine.map(w => async () => judged(await step(
+      `Recheck part ${w.id} of a solo build in ${r.repo} after fix round ${repo.fixRounds}: git fetch${FETCH}; the fixes are ${checkedAt[w.id]}..${tip}, the whole build ${build.baseSha}..${tip}, this part's own commit ${out[w.id].range}. You start with a fresh context. ${REFUTE}
+
+Brief of this part:
+${w.brief}
+
+${DECISIONS}
+${ACC_RUN(tip)}Findings on this part sent to the fixer:
+${JSON.stringify(sentTo[w.id])}
+The fixer's answers: ${JSON.stringify(sentTo[w.id].map(f => answers[f.id]).filter(Boolean))}
+1. Rerun every finding's reproducer at ${tip}. Resolved, or an answer or decline you accept: its id in verified. Still failing: keep it in findings with the same id and the new output. ${CLAUSES}
+2. Each fix adds a test that fails before the fix: revert that fix's production hunks in your worktree, the test must go red; restore them, green. A fix without one stays open.
+3. Siblings: for each fix, find the same rule elsewhere in the whole build's diff (${build.baseSha}..${tip}) and run the reproducer's shape against each; a sibling that still fails is a new finding.
+4. ${UNASKED.replace('serves no listed finding', `serves no finding sent to the fixer in this delta (any part's: ${sentIn.slice(checkedRounds[w.id]).flat().map(f => `${f.id} (part ${f.part}, ${f.where})`).join(', ')})`)} Only this part's findings above are yours to verify; the other parts' have their own rechecks.
+5. ${GATE_AT(tip, w.gate)}
+${CHECKS(w)}${READONLY(`solo-${w.id}-re${k}`)}
+${SEV}
+sha = the commit you rechecked. Each finding carries its reproducer in evidence; counts = blocking and minor findings. New ids: ${w.id}-R${k}-1, ${w.id}-R${k}-2, ...`,
+      { label: `${w.id} recheck r${k}`, phase: 'Review cycles', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: SOLO_RECHECKED, gated: true, checks: w.checks?.length, invalid: countGap }), w)))
+    mine.forEach((w, i) => {
+      const x = rechecked[i], o = out[w.id], sent = sentTo[w.id]
+      const miss = !x ? died('the validator', `${w.id} recheck r${k}`) : !same(x.sha, tip) && `it saw ${x.sha}, the head is ${tip}`
+      if (miss) { fault[w.id] = `${w.id} recheck r${k}: ${miss}; its findings stay open`; for (const f of sent) waiting[w.id].add(f.id); return }
+      delete fault[w.id]
+      waiting[w.id].clear()
+      checkedAt[w.id] = tip
+      checkedRounds[w.id] = k
+      noteFlaky(r.repo, x)
+      for (const id of x.verified) settle(o.findings, id, answers[id]?.action || 'fixed')
+      const escalated = sent.filter(f => x.verified.includes(f.id) && answers[f.id]?.action === 'escalated' && blocking(f))
+      for (const f of escalated) held[w.id].add(f.id)
+      // a sent finding the recheck neither verified nor raised again stays open, minor or not: silence is not a resolution
+      const silent = sent.filter(f => f.where !== 'gate' && !x.verified.includes(f.id) && !x.findings.some(g => g.id === f.id))
+      const raised = [...x.findings, ...redGate(x, `${w.id}-R${k}-G`)]
+      track(o.findings, `recheck r${k}`, raised)
+      settleGate(o.findings, x.gate)
+      // a raised id replaces its earlier entry (one the fixer never got, re-raised), never adds a second
+      o.open = [...o.open.filter(f => !sent.includes(f) && !raised.some(g => g.id === f.id)), ...escalated, ...silent, ...raised]
+    })
+  }
+  for (const [id, why] of Object.entries(fault)) out[id].escalations.push(why)
+
+  let passed = false
+  if (stale) repo.escalations.push(`${stale}; final pass skipped: ${O}/${r.featureBranch} may hold an unvalidated push past ${tip}`)
+  else if (short('solo final')) repo.escalations.push(`token budget below the ${RESERVE} reserve before the final pass; ${r.featureBranch} at ${tip} has no whole-branch validation`)
+  else {
+    const fin = judged(await step(
+      `Final whole-branch validation of a solo build in ${r.repo}: ${O}/${r.featureBranch} at ${tip}, built from ${build.baseSha} (range ${build.baseSha}..${tip}). Parts in build order: ${parts.map(w => `${w.id} (${out[w.id].sha})`).join(', ')}. Trust nothing; re-derive everything yourself. ${REFUTE}
+${ACC_RUN(tip)}${READONLY('solo-final')}
+Sections (one short line each in sections):
+1. ${HYGIENE(`${build.baseSha}..${tip}`, r.repo)}
+2. ${GATE_AT(tip, gates)}
+3. Across every part: ${PROBE_LIST[12]} Return its rows in inventory, each source naming its part. ${ROW_RULE}
+4. Cross-part seams: ${PROBE_LIST[7]} Run it wherever one part consumes what another produces, with the real producer and the real consumer; one row per seam in seams (producer, consumer, the exact command, its result); an empty list when no part consumes another.
+5. ${SMOKE(c)}
+${CHECKS(tipChecks)}
+Briefs:
+${briefs}
+
+${DECISIONS}
+${SEV}
+verdict = pass only with the gate green and no blocking finding; sha = the commit you validated. Each finding carries its reproducer in evidence; counts = blocking and minor findings. ${INVALID_ROWS[0].toUpperCase()}${INVALID_ROWS.slice(1)} make your whole result invalid: it is discarded and the step redone. Ids: F-1, F-2, ...`,
+      { label: 'solo final', phase: 'Whole-branch', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: SOLO_FINAL, gated: true, checks: tipChecks.checks.length, invalid: finalGap }), tipChecks)
+    if (!fin) {
+      repo.escalations.push(`final pass: ${died('the final validator', 'solo final')}`)
+      // an invalid result is never kept, but its findings are evidence: they stay open with the escalation
+      const lost = invalidOf['solo final']?.r
+      if (lost) { repo.open = Array.isArray(lost.findings) ? lost.findings : []; track(repo.findings, 'final', repo.open) }
+    }
+    else if (!same(fin.sha, tip)) repo.escalations.push(`final pass saw ${fin.sha}, the head is ${tip}`)
+    else {
+      noteFlaky(r.repo, fin)
+      Object.assign(repo, { sections: fin.sections, seams: fin.seams, inventory: fin.inventory, counts: fin.counts })
+      repo.open = [...fin.findings, ...redGate(fin, 'F-G')]
+      track(repo.findings, 'final', repo.open)
+      passed = fin.verdict === 'pass'
+    }
+  }
+  // a part never probed always carries an escalation saying why
+  const stuck = parts.filter(w => out[w.id].escalations.length || out[w.id].open.some(blocking)).map(w => w.id)
+  repo.verdict = passed && !stuck.length && !repo.escalations.length && !repo.open.some(blocking) ? 'pass' : 'fail'
+  if (stuck.length) repo.notes.push(`parts with blocking findings, an escalation or no valid probe: ${stuck.join(', ')}`)
+  log(`solo: ${repo.verdict} after ${repo.fixRounds} fix round(s) at ${tip}`)
+  return result()
+}
+if (A.solo) return await soloRun()
+
 // ---- wiring ---------------------------------------------------------------
 log(`${STAGE === 'wholeBranch' ? 'whole-branch re-validation' : `${W.length} workstream(s)`} across ${REPOS.length} repo(s); cycles=${CYCLES ?? 'converge'} (hard cap ${CAP})`)
 // resume: one read-only probe per repo rebuilds each workstream's state from git before any stage. Its prompt names the resumed run,
@@ -1362,9 +1667,6 @@ const drift = !driftRan ? { verdict: 'skipped', items: [], unconfirmed: [], sect
   : !driftOut ? { verdict: 'died', items: [], unconfirmed: [], sections: '', notes: [died('drift agent', 'drift')] }
   : { verdict: !driftOut.ok ? 'failed' : driftOut.drift.length ? 'drift' : 'pass', items: driftOut.ok ? driftOut.drift : [], unconfirmed: driftOut.ok ? [] : driftOut.drift, sections: driftOut.sections, notes: driftOut.notes }
 
-const brief = f => `${f.severity} ${f.where}: ${f.issue}${f.also ? ` (+ ${f.also.severity} ${f.also.id} at ${f.also.where})` : ""}`
-const uniq = xs => [...new Set(xs)]
-const uniqQ = qs => qs.filter((q, i) => qs.findIndex(x => x.q === q.q) === i)
 const docsOf = repo => {
   const j = DOCS.findIndex(d => d.repo === repo)
   if (j < 0 || !shipped || paused || skipped.has(repo)) return null
@@ -1391,7 +1693,7 @@ if (A.decisionLog && (drift.verdict === 'died' || drift.verdict === 'failed' || 
   questions.push({ q: `drift audit ${drift.verdict}: ${drift.notes.join('; ') || 'the drift agent could not read the decision log or a repo'}${drift.unconfirmed.length ? ` (${drift.unconfirmed.length} unconfirmed item${drift.unconfirmed.length > 1 ? 's' : ''} in drift.unconfirmed)` : ''}`, options: [rerun, 'ship without the drift audit'], default: rerun })
 return {
   stage: STAGE,
-  budget: { spent: budget.spent() - SPENT0, tokenBudget: A.tokenBudget ?? null, turnTotal: budget.total, reserve: RESERVE, stoppedBy },
+  budget: usage(),
   cycles: CYCLES,
   maxCycles: CAP,
   questions,
