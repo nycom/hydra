@@ -7,7 +7,9 @@ description: Hydra (formerly "delegate"), a multi-repo delegation workflow — p
 
 **When NOT to use the workflow:** a single small fix or one bounded task → plain
 subagents (one `implementer` + one `validator`), no feature branch ceremony. The
-workflow pays off at 2+ workstreams or anything needing review cycles.
+workflow pays off at 2+ workstreams or anything needing review cycles. Up to 6
+small parts in one repo: `solo: true`, one author (`<skill dir>/references/args-and-sizing.md`,
+"Solo"); past 6 parts or across repos (a contract) the script refuses it: drop `solo`.
 
 Coordinator = this session: decompose, set up, brief, call the workflow,
 make the final call. Subagents write code; the coordinator never does.
@@ -149,10 +151,7 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
 - The known-red baseline agent also reports the full gate's wall time;
   over 2 min with no `quickGate`, propose one to the user before the run.
 - When `acceptance` or `decisionLog` is used, check the files exist (absolute
-  paths). A missing `acceptance` file is a critical finding from validators and
-  `blocked` for authors and fixers (reviewers get no instruction); a
-  missing `decisionLog` is critical, or `blocked` (or `ok=false` with notes) for
-  any agent that pushes.
+  paths; a missing one: their rows in `<skill dir>/references/args-and-sizing.md`).
 - One **feature branch per touched repo** (e.g. `feat/<topic>`), cut from
   `origin/main` (or the stacked `base`) with `git branch` + `git push origin <branch>` (`hydra-local` in local-only mode) — never
   checkout-switch. Every workstream branches off it and merges back into it.
@@ -162,7 +161,7 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
   read-only to its fixer. Read-only is judged against
   `base`: a test on the feature branch but not on `base` counts as added
   in this run, so set `base` to the branch earlier work is on.
-- Docs-only repos needing updates (e.g. `design-docs`) get a feature branch
+- Docs-only repos to update (e.g. `design-docs`) get a feature branch
   and go in `docsRepos`.
 - Write each brief: goal, exact file set (and what's off-limits), acceptance
   criteria, contracts with other workstreams/repos, which shared files it
@@ -188,15 +187,15 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
 
 ## 3. Run the workflow
 
-**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (the one measured mass expiry came from a sleeping Mac).
+**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (the one measured mass expiry: a sleeping Mac).
 
 **Stale-task sweep:** right before the Workflow call, `CronCreate` with
 `*/30 * * * *` and prompt `python3 <skill dir>/stale_sweep.py`.
 When the workflow returns, success or not, `CronDelete` it. The sweep
 SIGTERMs (never SIGKILLs) self-matching `pgrep -f` wait loops and orphaned
 runners; it only reports owned runners older than 3 h. Fine print: session
-crons fire only while the session is idle and expire after 30 days by default, and the
-sweep has only ever killed the fakes in its `--self-test`, never a real stuck loop.
+crons fire only while the session is idle and expire after 30 days by default; the
+sweep has only ever killed its `--self-test` fakes, never a real stuck loop.
 
 ```
 Workflow({

@@ -2,6 +2,13 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## Unreleased
+
+- New `solo: true` arg (default `false`): one opus author builds every part on the feature branch, one commit each in `after` order; one opus validator per part answers a fixed list of 13 probes plus 2 of its own, each `ran` with its command or `n/a` with a reason (a result with a probe that has neither is redone like a dead one); one fix round for every blocker and every minor with a reproducer, each fix with a test red before it, then fresh rechecks of those parts (reproducers and the fixes' siblings), at most one more round; one final whole-branch pass (gate, hygiene, the inventory probe across parts, cross-part seams). The result adds `solo: true` and per-part probe tables (`references/args-and-sizing.md`, "Solo").
+- Refused with one line, in `workflow.js` and so in `check-args.mjs`: a non-boolean `solo`, and solo with more than 6 parts, parts in 2+ repos (a run of 2+ repos always carries the cross-repo contract check) or `stage`.
+- `SKILL.md`: a pointer to solo in "When NOT to use the workflow"; the missing-`acceptance`/`decisionLog` sentence now points at their rows in `references/args-and-sizing.md`, which said the same. `agents/validator.md`: answer every probe of a numbered probe list.
+- Without `solo`, the prompts, labels, phases, agent types, models, efforts and schemas are unchanged. New test check41; check28's pin of the agent-call sites gains the five solo sites.
+
 ## 0.4.26 (2026-12-05)
 
 - The run dir has a default home: `$HYDRA_RUN_ROOT/<YYYY-MM-DD>-<slug>` when the `HYDRA_RUN_ROOT` environment variable is set (`SKILL.md`, `references/questions-and-resume.md`). Before, the coordinator had to invent a folder for every run. Unset, nothing changes.
