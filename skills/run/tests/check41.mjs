@@ -186,6 +186,9 @@ await t('17 placeholder probe tables are invalid: every attempt redone, the part
     'n/a on probe 11': table({ 11: { status: 'n/a', command: '', result: '', reason: 'no tests were changed here' } }),
     'n/a on probe 12': table({ 12: { status: 'n/a', command: '', result: '', reason: 'no behaviour was changed here' } }),
     'n/a on probe 13': table({ 13: { status: 'n/a', command: '', result: '', reason: 'the brief lists no done-when items' } }),
+    'ran with command not applicable on probe 11': table({ 11: { command: 'not applicable', result: 'no tests changed' } }),
+    'ran with command n/a here on probe 12': table({ 12: { command: 'n/a here', result: 'skipped, nothing to map' } }),
+    'ran with command none needed on probe 13': table({ 13: { command: 'none needed', result: 'nothing' } }),
     'probe 15 missing': table().slice(0, 14),
     'probe 14 missing': table().filter(p => p.n !== 14),
   }
@@ -346,6 +349,19 @@ await t('43 key prompt text: the recheck gets the fixer\'s answers and the unask
   assert(p('a recheck r1').includes('test t9 red then green') && p('a recheck r1').includes('unasked change'), 'recheck')
   assert(p('solo fix r1').includes('gate exit=$?'), 'fix gate')
   assert(p('solo final').includes('Hygiene:') && p('solo final').includes('Cross-part seams:'), 'final sections') })
+await t('44 a ran row whose command starts with a not-run word is no command, and the redo names the rule', async () => {
+  const probes = table({ 11: { command: 'Not applicable', result: 'no tests changed' } })
+  const { calls } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ probes }) })
+  assert.equal(tries(calls, 'a probe'), 3)
+  assert(calls.find(c => c.o.label === 'a probe attempt 2').p.includes('probe 11: command starts with a not-run word')) })
+await t('45 each recheck\'s unasked-change rule names every finding of the fix round, its own part verifies only its own', async () => {
+  const { calls } = await go({ solo: true, workstreams: [ws('a'), ws('b')] }, { 'a probe': () => ({ findings: [F('a-P1')] }), 'b probe': () => ({ findings: [F('b-P1')] }), 'a recheck r1': () => ({ verified: ['a-P1'] }), 'b recheck r1': () => ({ verified: ['b-P1'] }) })
+  const p = L => calls.find(c => c.o.label === L).p
+  for (const [own, other] of [['a', 'b'], ['b', 'a']]) {
+    const rule = p(`${own} recheck r1`).split('\n').find(l => l.startsWith('4. '))
+    assert(rule.includes(`${other}-P1 (part ${other}, x.py:3)`) && rule.includes(`${own}-P1 (part ${own}, x.py:3)`), rule)
+    const sent = p(`${own} recheck r1`).split('Findings on this part sent to the fixer:\n')[1].split('\n')[0]
+    assert(sent.includes(`${own}-P1`) && !sent.includes(`${other}-P1`), sent) } })
 
 // ---- non-solo runs unchanged ----
 // a smoke check only: check38's prompt-golden manifest is the real proof that runs without solo did not move

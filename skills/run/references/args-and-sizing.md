@@ -76,7 +76,8 @@ workflow call:
    (exit code first) or `n/a` with a reason of a few words. The result is invalid
    and the step redone, as for a dead agent, when a probe is missing, a whole
    command, result or reason is empty or a placeholder (`none`, `n/a`, `skipped`,
-   `-` and the like; "none found, exit 1" is an answer), an `n/a` reason is under
+   `-` and the like; "none found, exit 1" is an answer), a `ran` command starts
+   with `none`, `n/a`, `not applicable`, `skipped` or `not run`, an `n/a` reason is under
    12 characters, probe 11, 12 or 13 is `n/a`, the inventory is empty or has a
    placeholder item, source, command or result, or `counts` do not match the
    findings; the redo names the rule each row broke.
@@ -86,7 +87,9 @@ workflow call:
    reproducer, each with a test red before the fix.
 4. Recheck: the part validators of those findings run again fresh, with the
    findings and the fixer's answers: every reproducer again, the red-before-fix
-   test, and the siblings of each fix. A sent finding the recheck neither verifies
+   test, and the siblings of each fix. The delta holds every part's fixes, so a
+   hunk is an unasked change only if it serves no finding sent to the fixer in it,
+   whatever its part. A sent finding the recheck neither verifies
    nor raises again stays open. A recheck that dies leaves its findings waiting:
    the next round rechecks them without sending them to the fixer again. At most
    one more fix round; what is still open is reported. A blocker the recheck

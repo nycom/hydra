@@ -1266,8 +1266,10 @@ const SOLO_FINAL = { type: 'object', properties: { verdict: VERDICT.properties.v
 // a placeholder is a whole field with no word in it or only a stock word ("none", "n/a", "see above"); "none found, exit 1" is an answer
 const PLACEHOLDER = /^\W*((none|n\/?a|skip(ped)?|not run|(see |same as |as )?above|ditto|tbd|todo)\W*)?$/i
 const real = s => typeof s === 'string' && !PLACEHOLDER.test(s)
+// a ran row's command is a command: one that opens with a not-run word ("not applicable", "n/a here", "none needed") is none
+const NOT_RUN = /^\W*(none|n\/?a|not applicable|skipped|not run)\b/i
 // why a probe row is no answer, else ''; an n/a reason needs a few words
-const rowGap = p => p.status === 'ran' ? !real(p.command) ? 'placeholder command' : !real(p.result) ? 'placeholder result' : ''
+const rowGap = p => p.status === 'ran' ? !real(p.command) ? 'placeholder command' : NOT_RUN.test(p.command) ? 'command starts with a not-run word (none, n/a, not applicable, skipped, not run)' : !real(p.result) ? 'placeholder result' : ''
   : p.status !== 'n/a' ? `status ${JSON.stringify(p.status)}` : MUST_RUN.includes(p.n) ? 'must-run probe answered n/a' : !real(p.reason) ? 'placeholder reason' : p.reason.trim().length < 12 ? 'reason under 12 characters' : ''
 const countGap = r => { const b = r.findings.filter(blocking).length, m = r.findings.length - b; return r.counts?.blocking === b && r.counts?.minor === m ? '' : `counts ${JSON.stringify(r.counts)} do not match the findings (${b} blocking, ${m} minor)` }
 const inventoryGap = r => !r.inventory?.length ? 'inventory is empty' : r.inventory.map((x, i) => (k => k && `inventory row ${i + 1}: placeholder ${k}`)(['item', 'source', 'command', 'result'].find(k => !real(x[k])))).filter(Boolean).join('; ')
@@ -1372,10 +1374,13 @@ sha = the commit you probed. Each finding carries its reproducer in evidence (th
   // blockers a recheck accepted as escalated (the user's call: they hold the run, as in full Hydra), the last recheck fault, the last rechecked head
   const waiting = Object.fromEntries(parts.map(w => [w.id, new Set()])), held = Object.fromEntries(parts.map(w => [w.id, new Set()]))
   const fault = {}, checkedAt = Object.fromEntries(parts.map(w => [w.id, tip]))
+  // each round's findings sent to the fixer, and per part the rounds its last kept recheck covered: a delta holds every part's fixes since then
+  const sentIn = [], checkedRounds = Object.fromEntries(parts.map(w => [w.id, 0]))
   const answers = {} // finding id -> the fixer's latest answer
   let stale = '' // a fix step that failed: the remote may hold an unvalidated push, so no final pass
   for (let k = 1; k <= SOLO_ROUNDS; k++) {
     const todo = parts.flatMap(w => out[w.id].open.filter(f => fixable(f) && !waiting[w.id].has(f.id) && !held[w.id].has(f.id)).map(f => ({ part: w.id, ...f })))
+    sentIn[k - 1] = todo
     if (!todo.length && !parts.some(w => waiting[w.id].size)) break
     if (todo.length) {
       if (short(`solo fix r${k}`)) { repo.escalations.push(`token budget below the ${RESERVE} reserve before fix round ${k}; ${todo.length} finding(s) left unfixed`); break }
@@ -1419,7 +1424,7 @@ The fixer's answers: ${JSON.stringify(sentTo[w.id].map(f => answers[f.id]).filte
 1. Rerun every finding's reproducer at ${tip}. Resolved, or an answer or decline you accept: its id in verified. Still failing: keep it in findings with the same id and the new output. ${CLAUSES}
 2. Each fix adds a test that fails before the fix: revert that fix's production hunks in your worktree, the test must go red; restore them, green. A fix without one stays open.
 3. Siblings: for each fix, find the same rule elsewhere in the whole build's diff (${build.baseSha}..${tip}) and run the reproducer's shape against each; a sibling that still fails is a new finding.
-4. ${UNASKED}
+4. ${UNASKED.replace('serves no listed finding', `serves no finding sent to the fixer in this delta (any part's: ${sentIn.slice(checkedRounds[w.id]).flat().map(f => `${f.id} (part ${f.part}, ${f.where})`).join(', ')})`)} Only this part's findings above are yours to verify; the other parts' have their own rechecks.
 5. ${GATE_AT(tip, w.gate)}
 ${CHECKS(w)}${READONLY(`solo-${w.id}-re${k}`)}
 ${SEV}
@@ -1432,6 +1437,7 @@ sha = the commit you rechecked. Each finding carries its reproducer in evidence;
       delete fault[w.id]
       waiting[w.id].clear()
       checkedAt[w.id] = tip
+      checkedRounds[w.id] = k
       noteFlaky(r.repo, x)
       for (const id of x.verified) settle(o.findings, id, answers[id]?.action || 'fixed')
       const escalated = sent.filter(f => x.verified.includes(f.id) && answers[f.id]?.action === 'escalated' && blocking(f))
