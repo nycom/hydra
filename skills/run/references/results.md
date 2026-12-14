@@ -7,6 +7,12 @@ blocks, handed findings and resume are in `<skill dir>/references/questions-and-
 
 The top level is in SKILL.md, section 4.
 
+A result runs to tens of thousands of tokens. Write each return to
+`<run dir>/result-<n>.json` (or keep the file the tool saved it to) and query it,
+e.g. `jq '.repos[] | {repo, verdict, finalSha}'`, `jq '[.workstreams[] | {id, merged, status}]'`
+or `jq '.questions'`, instead of pasting the whole result into context. The retro
+reads those same files.
+
 - `budget`: `{spent, tokenBudget, turnTotal, reserve, stoppedBy}`. `spent` is the
   output tokens this run spent since its own start; `turnTotal` is the user's
   "+Nk" target or `null`; `stoppedBy` lists what the reserve kept from starting

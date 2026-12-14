@@ -4,6 +4,9 @@ Read when you must explain or judge a stage, and before any change to workflow.j
 
 ## Cycles
 
+Every fix gets its own delta validation. With the default `cycles: 1`, a fix that
+validation leaves with nothing blocking merges without a re-review; a blocker it
+leaves gets another fix and delta validation, up to the cap, flagged `extended`.
 Minors never drive a cycle:
 fixers may decline them, and leftovers are carried to the whole-branch pass:
 its first validator settles (`fixed`) each one the final head resolves, the rest

@@ -9,7 +9,7 @@ const green = { green: true, summary: '12 passed', command: 'npm test', flaky: [
 const push = { status: 'done', ok: true, tests: 't', gateTail: 'OK\ngate exit=0', sharedEdits: [], decisions: [], questions: [], notes: [] }
 const F = (id, severity = 'major', where = 'a/x.py:3') => ({ id, severity, kind: 'bug', where, issue: `issue ${id}`, evidence: 'test t1 red' })
 const Q = q => ({ q, options: ['keep the brief as is', 'change the brief'], default: 'keep the brief as is' })
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: `brief ${id}`, gate: 'npm test', ...extra })
 const go = async (args, sc = {}) => {
   const prompts = {}, all = {}, head = {}, tip = {}
   let n = 0

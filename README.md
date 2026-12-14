@@ -111,7 +111,7 @@ Each step asks for a model tier by name (`sonnet`, `opus` or `fable`), never a d
 | Plan review, before the run | `fable` | no arg |
 | Brief review, before launch (two or more workstreams, or an added default) | `opus` | no arg |
 | Workstream author and fixer | `sonnet` or `opus`, set per workstream; a blocker that survives two fix rounds gets one `opus` fix | `workstreams[].model` |
-| Workstream review | one tier above the author: `opus` for a `sonnet` author, `fable` for an `opus` author | `workstreams[].reviewModel` |
+| Workstream review | one tier above the author: `fable` for an `opus` author; `opus` for a `sonnet` author only with `lite: false` (a `sonnet` workstream is `lite` by default: no review, its `opus` validator is the check) | `workstreams[].reviewModel`, `workstreams[].lite` |
 | Whole-branch review | the repo's highest `reviewModel` | `wbReviewModel` |
 | Whole-branch fix | the repo's highest workstream `model` | `workstreams[].model` |
 | Validators, the contract check and the retrospective | `opus` | no arg |
@@ -133,6 +133,10 @@ Tokens of the eval runs, on a small two-repo fixture. Output and context tokens 
 | S17-seeded, on the shipped agents | 0.4.6 | 13 | 56,434 | 1,070,323 | 8.9 |
 
 Each row is one run, from its file in `evals/runs/` or `evals/runs-shipped/`. The coordinator session is not counted. A real plan is larger than the fixture, and no committed file holds a real run's numbers, so none is listed.
+
+### Cheaper runs
+
+Every Hydra subagent carries the instructions of every MCP server connected to the session (about 11.5K tokens measured, about 11% of a run's cost), and plugin agents cannot opt out. Start the session that runs Hydra with only the MCP servers the run needs, e.g. `claude --strict-mcp-config --mcp-config <minimal.json>` (an empty `{"mcpServers":{}}` file when it needs none; with `stepTool`, include that tool's server), or lower `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`. Both apply to the whole session. Whether `--strict-mcp-config` also drops claude.ai connectors is not yet verified.
 
 ## Tests
 

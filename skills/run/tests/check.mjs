@@ -2,7 +2,7 @@ import { meta, Run } from './run.mjs'
 import assert from 'node:assert'
 const SHA = n => (n + '').padStart(40, 'a')
 const parallel = fs => Promise.all(fs.map(f => f().catch(() => null)))
-const ws = (id, repo, extra = {}) => ({ id, repo, featureBranch: 'feat/x', branch: `feat/x--${id}`, model: 'sonnet', brief: 'b', gate: 'npm test', ...extra })
+const ws = (id, repo, extra = {}) => ({ id, repo, featureBranch: 'feat/x', branch: `feat/x--${id}`, model: 'sonnet', lite: false, brief: 'b', gate: 'npm test', ...extra })
 // scenario-driven mock: returns schema-shaped objects; counts calls
 function mock(sc) {
   let n = 0; const calls = []

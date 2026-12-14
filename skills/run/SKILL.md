@@ -18,7 +18,7 @@ push + `ls-remote` verification, SHA pinning between stages, review/fix/validate
 cycles, merges, shared-file edits, whole-branch review, contract check, docs sync.
 Every step runs as a typed agent: authors, fixers, merge, promote and docs as
 `implementer` (merge, promote and docs are told they are no feature task: no
-tests, no test-first, no self-review fix pass, nothing changed beyond their steps), reviewers as `reviewer`, validators, the contract
+tests or self-review fix pass, nothing changed beyond their steps), reviewers as `reviewer`, validators, the contract
 check and the state and health probes as `validator`. An untyped step starts a far larger default context.
 
 **Agent types.** Hydra ships the three roles as `hydra:<role>` (for example
@@ -45,7 +45,7 @@ before you act; otherwise skip it.
 
 | situation | read | when |
 |---|---|---|
-| you set an arg the tables and call here leave out: wrong actions (`stopRule`) or an approved case table (`acceptance`); the user's answers as binding rules plus a drift audit (`decisionLog`); a cheaper intermediate whole-branch review (`wbReviewModel`) or a review-only pass (`wbRounds`); a progress panel that offers a step tool (`stepTool`); a small pure file (`lite`); a by-eye check by the user (`humanCheck`); extra commands (`checks`, `knownRedChecks`); a gate over 2 min (`quickGate`); a local boot recipe (`smoke`, `smokeTimeout`); git-ignored files the gate needs (`copyExcluded`); a commit subject prefix (`commitPrefix`); code-like shared edits (`reviewSharedEdits`) | `<skill dir>/references/args-and-sizing.md` | before launching |
+| you set an arg the tables and call here leave out: wrong actions (`stopRule`) or an approved case table (`acceptance`); the user's answers as binding rules plus a drift audit (`decisionLog`); a cheaper intermediate whole-branch review (`wbReviewModel`) or a review-only pass (`wbRounds`); a progress panel that offers a step tool (`stepTool`); reviews on sonnet (`lite: false`); a by-eye check by the user (`humanCheck`); extra commands (`checks`, `knownRedChecks`); a gate over 2 min (`quickGate`); a local boot recipe (`smoke`, `smokeTimeout`); git-ignored files the gate needs (`copyExcluded`); a commit subject prefix (`commitPrefix`); code-like shared edits (`reviewSharedEdits`) | `<skill dir>/references/args-and-sizing.md` | before launching |
 | the user asks for a size, a cost or a wall-time estimate, or you plan a `tokenBudget` | `<skill dir>/references/args-and-sizing.md`, "Size" and "Time estimate" | before launching |
 | you set `humanCheck` on a workstream | `<skill dir>/references/questions-and-resume.md`, "Human checks" | before launching |
 | local-only run (`localOnly: true`): nothing reaches the network | `<skill dir>/references/local-only.md` | before section 2, and again when the workflow returns (before section 4) |
@@ -58,13 +58,14 @@ before you act; otherwise skip it.
 | Finish: the retro, the executive summary, their privacy and follow-up | `<skill dir>/references/retrospective.md` | before you spawn its agent, and before anything goes to the public hydra repo |
 
 **Cycle count is a per-run parameter.** If the user names a number ("2 cycles of
-validation"), pass it as `cycles` — never ask for one. **Converged = no critical
+validation"), pass it as `cycles` — never ask for one; default 1: no re-review
+after a validated fix. **Converged = no critical
 or major finding left**: nothing blocking in the latest review *and* nothing
 blocking left by the last validation. A converged review ends the loop early,
 named count or not — re-reviewing unchanged code is waste. A named count is a
 floor, not permission to merge dirty work: past it the workflow keeps cycling
 while a critical **or major** is open and flags `extended`. Hard cap: N+2, or 4
-when `cycles` is `null`; `maxCycles` overrides it.
+by default; `maxCycles` overrides it.
 
 **Global rules the workflow enforces and you must too:** no AI attribution
 anywhere (no Co-Authored-By, no generated-with footers, no Claude mention, no
@@ -80,7 +81,7 @@ Implementation is never below Sonnet.
 ## 1. Decompose
 
 - **Plan review first:** one `reviewer` agent on `fable` (not the generic
-  `architect-reviewer`; never the default agent type, about 70K
+  `architect-reviewer`; never the default agent type, ~70K
   tokens heavier). Brief it with the plan, the touched repos and
   only these risks: (1) file-set overlap between workstreams and hot files any of
   them would touch; (2) boundary and coupling; (3) cross-repo contracts and the
@@ -118,8 +119,8 @@ Implementation is never below Sonnet.
   `regen` recipe. The `git diff --name-only` hot-file check and abort-on-conflict stay as the backstop.
 - **Model per workstream, always explicit:** `sonnet` for routine/bounded work,
   `opus` for complex work (multi-file features, concurrency, tricky contracts).
-  Never below Sonnet. Fable implements only in VERY complex cases, outside the workflow. Reviews run one tier above the author (sonnet → opus,
-  opus → fable; `reviewModel` overrides per workstream). Validators stay on opus.
+  Never below Sonnet. Fable implements only in VERY complex cases, outside the workflow. Reviews run one tier above the author (opus → fable;
+  sonnet → opus only with `lite: false`; `reviewModel` overrides). Validators stay on opus.
 - **Heuristic-heavy builds** (language matching, guards, classifiers): before
   Run 1, write a case table, the field inputs plus about 40 negatives, each
   mapped to its expected action; the user approves it during grilling and it
@@ -187,30 +188,30 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
 
 ## 3. Run the workflow
 
-**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (the one measured mass expiry: a sleeping Mac).
+**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (seen once: a sleeping Mac).
 
 **Stale-task sweep:** right before the Workflow call, `CronCreate` with
 `*/30 * * * *` and prompt `python3 <skill dir>/stale_sweep.py`.
 When the workflow returns, success or not, `CronDelete` it. The sweep
 SIGTERMs (never SIGKILLs) self-matching `pgrep -f` wait loops and orphaned
-runners; it only reports owned runners older than 3 h. Fine print: session
-crons fire only while the session is idle and expire after 30 days by default; the
-sweep has only ever killed its `--self-test` fakes, never a real stuck loop.
+runners; it only reports owned runners older than 3 h. Session crons fire only
+while the session is idle and expire after 30 days; the sweep has only
+ever killed its `--self-test` fakes.
 
 ```
 Workflow({
   scriptPath: "<run dir>/workflow.js",
   args: {
-    skillDir: "<skill dir>",  // absolute; required when any repo has smoke or any workstream has checks
+    skillDir: "<skill dir>",  // absolute; needed for smoke or checks
     cycles: 2,                // or null = converge; a named count is a floor
-    maxCycles: 4,             // optional hard cap; default cycles+2, or 4 when cycles is null
-    tokenBudget: 3000000,     // optional; output tokens this run may spend (budget.spent())
+    maxCycles: 4,             // optional hard cap; default cycles+2, or 4
+    tokenBudget: 3000000,     // optional; output tokens this run may spend
     tokenReserve: 600000,     // optional; default 600000
     agentTypes: { implementer: "hydra:implementer", reviewer: "hydra:reviewer", validator: "hydra:validator" }, // only the roles not on their bare name; none: leave it out
     workstreams: [
       { id: "api-auth", repo: "<repos>/api", featureBranch: "feat/auth",
         branch: "feat/auth--api-auth", model: "opus",
-        base: "feat/x",       // base: 'feat/x' for a stacked feature branch; default main
+        base: "feat/x",       // a stacked feature branch; default main
         files: ["src/auth/", "test/auth/"],   // optional; dir/ or dir/** or exact paths
         reviewModel: "fable", // optional; default one tier above model
         brief: "…", gate: "npm run lint && npm run typecheck && npm test && npx playwright test" },
@@ -239,7 +240,7 @@ Workflow({
 
 | arg | default | meaning |
 |---|---|---|
-| `cycles` | `null` | floor on review cycles; `null` = run to convergence |
+| `cycles` | `1` | floor on review cycles; `null` = run to convergence |
 | `maxCycles` | `cycles + 2`, or 4 | hard cap on cycles per workstream (must be ≥ `cycles`) |
 | `skillDir` | none | this skill's absolute base directory (the `<skill dir>` printed when the skill loads); the script can't learn its path, and agents run `node <skillDir>/run-cmd.mjs <seconds> '<command>'` for smoke and checks. Required when any repo has `smoke` or any workstream has `checks` |
 | `stage` | omitted | `"wholeBranch"`: skip implement/cycles/merge; re-run whole-branch review + validator, contract check, docs sync on the current feature-branch tips, and the drift audit when `decisionLog` is set |
@@ -255,7 +256,7 @@ Workflow({
 
 `gate` is the repo's **full** gate — every suite it defines including
 Playwright/e2e, not just `test`. Pass `args` as a JSON object, not a string.
-Repo paths are normalized (trailing slashes stripped).
+Repo paths lose trailing slashes.
 A gate must not pipe into `head`, `grep -q` or any
 reader that exits early: the writer gets SIGPIPE (exit 141) and the gate reads red;
 use `tail`, or redirect to a file. The script rejects the first two.
@@ -267,10 +268,9 @@ workstream id verbatim (`tier`: `careful` for opus, `medium` for sonnet; `model`
 its model). Never
 name a workstream exactly like its repo directory or `health`; an id that is
 another id plus a word is matched by the longest title. A rejected merge is
-ticked at once, and only a newer savvy-progress takes the tick back when that
-workstream's fix starts (an older one never lowers `done`, and a newer one leaves
-the tick when the workstream stops there), so the bar can read one high until that workstream
-merges: never lower `done` to correct it. Call `progress` after every Workflow return: `done` =
+ticked at once (only a newer savvy-progress takes the tick back, when its fix
+starts), so the bar can read one high until that workstream merges: never lower
+`done` to correct it. Call `progress` after every Workflow return: `done` =
 workstreams with `merged: true` so far. Phase: `"delegate"` while a workstream
 is unmerged or a `humanCheck` or block decision is pending, `phase: "review"` while
 fix-ups and `wholeBranch` re-runs remain, `phase: "close"` on the final return; only
@@ -292,6 +292,8 @@ The workflow returns:
   then each workstream's and each repo's `questions`, with `q` prefixed `<workstream id>: ` or `<repo name>: `,
   then one per drift item and the drift-audit question (see `drift` in `<skill dir>/references/results.md`)
 - the other fields, per workstream and per repo: `<skill dir>/references/results.md`
+
+Save each result to `<run dir>/result-<n>.json`; read fields with `jq`, not the whole result.
 
 **Default path** (every workstream `merged: true`, every repo verdict `pass`, no
 `escalations`, nothing `handed`, nothing `dropped`, empty `stoppedBy` and `questions`, `drift` `pass` or `skipped`, `crossRepo.verdict` `pass` or `null`, no critical or major `open` or in `crossRepo`): the
@@ -327,7 +329,9 @@ says NOT merged; unpromoted side branches). Then:
   validated and docs-synced:** re-run the workflow with `stage: "wholeBranch"`
   (same args; keep every repo of a run of two or more repos, so the contract check runs;
   `carryForward` = the last full-stage result's `carryForward`, so the docs step keeps the merges'
-  shared edits as limits). After an
+  shared edits as limits). A later re-run, or one after a docs-only fix-up, may pass
+  `fixupFrom: {<repo>: <its last passed finalSha>}` (delta only, no integrated review);
+  never on the first `wholeBranch` re-run after a code fix-up. After an
   unpromoted failure, the fix-up implementer continues from the side branch the
   `escalations` name (`<featureBranch>--wbfix<n>` or `<featureBranch>--docs`) and
   pushes to the feature branch before that re-run; afterwards delete the stale
@@ -347,9 +351,9 @@ says NOT merged; unpromoted side branches). Then:
   one of them, in this run's fix-ups, a later run or a later slice.
 - A promote you run by hand (known gaps) is a fast-forward to the checked head, by
   explicit refspec, no force; `<skill dir>/references/results.md` has the recipe.
-- **Idle helpers:** a helper idle for over 5 minutes is cheaper started fresh than resumed, since its cache has expired, unless it needs its history (inferred from pricing, not measured).
+- **Idle helpers:** a helper idle for over 5 minutes is cheaper started fresh than resumed (its cache expired) unless it needs its history (inferred from pricing).
 - **Reviewer tiering:** intermediate `wholeBranch` passes run with
-  `wbReviewModel: "opus"`; the top reviewer runs only on the final pass, the one expected to close with no majors left.
+  `wbReviewModel: "opus"`; the top reviewer runs only on the final pass, expected to close with no majors left.
 - Escalate to the user **only** the top-level `questions`, asked through AskUserQuestion (it already holds every workstream and repo question; plus anything else code, spec or
   plan can't resolve) — collected and asked **once**, at the end; the retro's
   ranked list (§5) joins that same ask, after the questions, and so does the

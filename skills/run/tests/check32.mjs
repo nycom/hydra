@@ -13,7 +13,7 @@ const green = { green: true, summary: '12 passed', command: 'npm test', flaky: [
 const push = { status: 'done', ok: true, tests: 't', gateTail: 'gate exit=0', sharedEdits: [], decisions: [], questions: [], notes: [] }
 const F = (id, where = 'a/x.py:3', severity = 'major', kind = 'bug') => ({ id, severity, kind, where, issue: `issue ${id}`, evidence: 'test t1 red' })
 const EDITS = [{ file: 'README.md', intent: 'list a/x.py under Modules' }]
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
 const go = async (args, sc = {}) => {
   const prompts = {}, all = {}, order = [], head = {}
   let tip = SHA(40), n = 0

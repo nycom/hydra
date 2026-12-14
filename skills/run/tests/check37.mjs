@@ -11,7 +11,7 @@ const push = { status: 'done', ok: true, tests: 't', gateTail: 'OK\ngate exit=0'
 const F = (id, where = 'a/x.py:3', severity = 'major', kind = 'bug') => ({ id, severity, kind, where, issue: `issue ${id}`, evidence: 'test t1 red' })
 const ROW = { file: 'README.md', intent: 'add the row | `a(x)` | Returns x. | after the b row; nothing else changes' }
 const Q = q => ({ q, options: ['keep the row', 'extend the row'], default: 'keep the row' })
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
 const BASE = SHA(500), DOC = SHA(900), FIX = SHA(901)
 // sc[label](prompt, k) overrides a step's k-th attempt; null = the agent died
 const go = async (args, sc = {}, per = 0) => {

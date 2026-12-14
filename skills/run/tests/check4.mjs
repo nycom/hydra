@@ -32,7 +32,7 @@ function mock(sc = {}) {
   }
   return { agent, prompts }
 }
-const ws = (id, files) => ({ id, repo: '/r/alpha', featureBranch: 'feat/eval', branch: `feat/eval--${id}`, model: 'sonnet', brief: 'b', gate: 'pytest', files })
+const ws = (id, files) => ({ id, repo: '/r/alpha', featureBranch: 'feat/eval', branch: `feat/eval--${id}`, model: 'sonnet', lite: false, brief: 'b', gate: 'pytest', files })
 const go = async (args, sc, b = free) => { const m = mock(sc); const r = await Run(args, m.agent, parallel, () => {}, b); return { r, p: m.prompts } }
 const three = [ws('alpha-discount', ['ledger/discount.py', 'tests/test_discount.py']), ws('alpha-cents', ['ledger/api.py', 'tests/test_api.py']), ws('alpha-z', ['ledger/z.py'])]
 const sc3 = { waitFor: { 'alpha-cents': true }, reviewCrit: { 'alpha-cents': true }, die: l => l.startsWith('alpha-z implement') }

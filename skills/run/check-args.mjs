@@ -1,5 +1,5 @@
 // Proves a planner's emitted args run in workflow.js, and reads a plan dir's hashes, seal and review state.
-// node check-args.mjs <launch.json> | <plan dir> [--structural] | --hot   (exit 0 pass, 1 fail, 2 usage or unreadable input)
+// node check-args.mjs <launch.json> | <plan dir> [--structural] | --hot   (exit 0 pass, 1 fail, 2 usage or unreadable input; WARN lines never fail)
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -40,6 +40,9 @@ const extraRules = a => {
   if (missing.length && missing.length < W.length) fails.push(`files set on some workstreams only: add files to ${missing.map(w => w?.id).join(', ')}`)
   return fails
 }
+
+// what the args cannot prove, printed and never failed
+const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: never on the first wholeBranch re-run after a code fix-up (that one runs full, integrated review included); only a later re-run, or one after a docs-only fix-up'] : []
 
 const STOP = new Error('reached the first log call')
 const stop = () => { throw STOP }
@@ -89,9 +92,10 @@ const main = async () => {
   if (!target || rest.length || (flag && flag !== '--structural')) return [2, '', 'usage: node check-args.mjs <launch.json> | <plan dir> [--structural] | --hot']
   const dir = statSync(target).isDirectory()
   if (flag) return dir ? [0, JSON.stringify(hashes(target))] : [2, '', `--structural needs a plan dir: ${target}`]
-  const fails = await checkArgs(json(dir ? join(target, 'launch.json') : target))
+  const a = json(dir ? join(target, 'launch.json') : target)
+  const fails = await checkArgs(a), warn = warnings(a).map(w => `\n${w}`).join('')
   const args = fails.length ? `FAIL ${fails.join('; ').replace(/\n/g, ' ')}` : 'PASS'
-  return [fails.length ? 1 : 0, dir ? `args: ${args}\nseal: ${seal(target)}\nplan review: ${review(target)}` : fails.length ? fails.join('\n') : 'PASS']
+  return [fails.length ? 1 : 0, (dir ? `args: ${args}\nseal: ${seal(target)}\nplan review: ${review(target)}` : fails.length ? fails.join('\n') : 'PASS') + warn]
 }
 const [code, out, err] = await main().catch(e => [2, '', `check-args: ${String(e?.message ?? e).split('\n')[0]}`])
 if (out) console.log(out)

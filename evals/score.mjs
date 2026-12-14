@@ -81,7 +81,8 @@ const perCall = calls.map((c, i) => {
   } finally { fs.rmSync(view, { recursive: true }) }
 })
 const add = (a, b) => a === undefined ? b : typeof b === 'number' ? a + b : Object.fromEntries(Object.keys(b).map(k => [k, add(a[k], b[k])]))
-const total = perCall.map(({ failed, unfinished, coordinator, ...c }) => c).reduce((a, b) => add(a, b), undefined)
+// the per-agent profile and tool-call share describe one call: never summed
+const total = perCall.map(({ failed, unfinished, coordinator, perAgent, toolCalls, ...c }) => c).reduce((a, b) => add(a, b), undefined)
 total.wallMinutes = Math.round(total.wallMinutes * 10) / 10
 const { coordinator } = perCall[0]
 

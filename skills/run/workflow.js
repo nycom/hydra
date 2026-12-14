@@ -34,6 +34,7 @@ for (const w of W) {
   if (/^(docs|wbfix\d+)$/.test(w.branch.startsWith(`${w.featureBranch}--`) ? w.branch.slice(w.featureBranch.length + 2) : '')) throw new Error(`workstream ${w.id}: branch ${w.branch} is reserved for the run's side branches (${w.featureBranch}--docs, ${w.featureBranch}--wbfix<n>)`)
   w.reviewModel ||= w.model === 'opus' ? 'fable' : 'opus' // one tier above the author
   if (w.lite != null && typeof w.lite !== 'boolean') throw new Error(`workstream ${w.id}: lite must be a boolean`)
+  w.lite ??= w.model === 'sonnet' // sonnet: no reviewer, the opus validator is the check; lite: false keeps the reviews
   if (w.humanCheck != null && !(typeof w.humanCheck === 'string' && w.humanCheck.trim())) throw new Error(`workstream ${w.id}: humanCheck must be non-empty instructions for the user`)
   if (w.after != null && !(Array.isArray(w.after) && w.after.length && w.after.every(x => typeof x === 'string'))) throw new Error(`workstream ${w.id}: after must be a non-empty array of workstream ids`)
 }
@@ -116,8 +117,8 @@ for (const [i, a] of W.entries())
       if (hit) throw new Error(`workstreams ${a.id} and ${b.id} overlap on ${hit}`)
     }
 
-const CYCLES = A.cycles ?? null
-const CAP = A.maxCycles ?? (CYCLES ?? 2) + 2 // null -> 4; named N -> N+2 (extra cycles only while critical/major findings remain)
+const CYCLES = A.cycles === undefined ? 1 : A.cycles // default 1: no re-review after a validated fix; null = converge
+const CAP = A.maxCycles ?? (A.cycles ?? 2) + 2 // default and null -> 4; named N -> N+2 (extra cycles only while critical/major findings remain)
 const WB_ROUNDS = A.wbRounds ?? 2 // whole-branch fix -> recheck rounds while critical/major findings remain; 0 = no fix rounds (findings returned unfixed)
 const STAGE = A.stage || 'full'
 // Shared files no workstream commits: the merge applies each workstream's sharedEdits to them in order, and regenerates the generated ones.
@@ -143,6 +144,14 @@ for (const w of W) (repoMap[w.repo] ||= { repo: w.repo, featureBranch: w.feature
 const REPOS = Object.values(repoMap)
 for (const r of REPOS)
   if (r.ws.some(w => w.featureBranch !== r.featureBranch || w.base !== r.base)) throw new Error(`${r.repo}: workstreams disagree on featureBranch/base`)
+// fixupFrom: a scoped wholeBranch re-run; each listed repo was fully checked up to its sha, so only the delta since it is judged
+// (no integrated review there). The script cannot tell the first re-run after a code fix-up, which must stay full: the coordinator's rule.
+if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <the finalSha of its last whole-branch pass that passed>}')
+const SINCE = Object.fromEntries(Object.entries(A.fixupFrom || {}).map(([repo, sha]) => [norm(repo), sha]))
+for (const [repo, sha] of Object.entries(SINCE)) {
+  if (!repoMap[repo]) throw new Error(`fixupFrom: ${repo} has no workstream in this run`)
+  if (!(typeof sha === 'string' && /^[0-9a-f]{7,40}$/.test(sha))) throw new Error(`fixupFrom ${repo}: a 7-40 hex sha`)
+}
 const DOCS = (A.docsRepos || REPOS).map(d => ({ repo: d.repo && norm(d.repo), featureBranch: d.featureBranch, base: d.base || repoMap[d.repo && norm(d.repo)]?.base || 'main', gate: d.gate || '' }))
 for (const d of DOCS) if (!d.repo || !d.featureBranch) throw new Error('docsRepos items need {repo, featureBranch, base?, gate?}')
 // the gate runs under pipefail: a reader that exits early (head, grep -q) makes the writer die of SIGPIPE (exit 141), which reads red
@@ -1043,6 +1052,7 @@ async function runRepo(r, mine) {
     return `${fixed.length ? ` Fixes verified earlier in this run (a finding whose fix would reverse one: file it and name it; the fixer escalates): ${JSON.stringify(fixed)}` : ''}${ASKED(wbAsked())}${handed.length ? ` Handed findings (${handed.map(h => `${h.id} (${h.where})`).join(', ')}) are this pass's to fix in any file, pre-existing tests included, except a file a brief names by path, directory or glob as not to be edited: ${recheck ? 'the hard-clause rule stands for it' : "that one is not this pass's to edit"}. An open question about a handed finding never holds its fix. A clause that names no path, directory or glob does not bar a handed fix.${recheck ? ' For an assertion such a fix changes, the handed finding is the reason the test-integrity check asks for; its other checks still apply.' : ''}` : ''}`
   }
   const solo = merged.length === 1 && same(merged[0].preMergeSha, merged[0].baseAtMerge)
+  const since = SINCE[r.repo] // a scoped fix-up re-run: the integrated review ran on an earlier pass
   // the merged tip re-runs the checks of every merged workstream (a dropped one already merged stays on the branch), each command once
   const onTip = merged.map(w => byId[w.id])
   const tip = { checks: [...new Set(onTip.flatMap(w => w.checks || []))], knownRedChecks: [...new Set(onTip.flatMap(w => w.knownRedChecks || []))] }
@@ -1050,7 +1060,7 @@ async function runRepo(r, mine) {
   let wbSettles = [] // the last fix round's settles: it counts only once the pass ends clean and promoted
 
   const [rev, val] = await parallel([
-    async () => solo ? { findings: [], seams: `skipped: ${merged[0].id} is the only workstream and merged onto ${r.featureBranch} at its base; no seam to check` } : step(
+    async () => since ? { findings: [], seams: `skipped: scoped fix-up re-run (fixupFrom ${since}); the integrated review ran on an earlier pass` } : solo ? { findings: [], seams: `skipped: ${merged[0].id} is the only workstream and merged onto ${r.featureBranch} at its base; no seam to check` } : step(
       `Integrated review of ${r.repo}: git fetch${FETCH}, then the whole feature-branch diff ${range}. All workstreams are merged; hunt the cross-workstream seams the per-workstream reviews could not see.
 ${RO(r.repo, 'wb-rev')}
 
@@ -1066,7 +1076,7 @@ headSha = the ${O}/${r.featureBranch} commit you reviewed. Ids: W-F1, W-F2, ...`
       { label: `${n} review`, phase: 'Whole-branch', agentType: TYPE.reviewer, model: A.wbReviewModel || top(r.ws.map(w => w.reviewModel)), schema: SEAMS }),
     async () => judged(await step(
       `Independent whole-branch validation of ${r.repo}, feature branch ${r.featureBranch} vs ${O}/${r.base}. Trust nothing; re-derive everything yourself. ${REFUTE}
-${ACC_RUN(`the head of ${O}/${r.featureBranch}`)}${RO(r.repo, 'wb-val')}
+${since ? `Scoped fix-up re-run: earlier passes checked this branch up to ${since}. First git merge-base --is-ancestor ${since} ${O}/${r.featureBranch}; if that fails, judge the whole branch and file a critical (where "fixupFrom"). Otherwise judge sections 3 and 4 on the delta ${since}..${O}/${r.featureBranch} and what it touches only; sections 1, 2 and 5 run in full.\n` : ''}${ACC_RUN(`the head of ${O}/${r.featureBranch}`)}${RO(r.repo, 'wb-val')}
 Sections (verdict per section):
 1. ${HYGIENE(`${O}/${r.base}..${O}/${r.featureBranch}`, r.repo)}
 2. Tests from scratch, every suite including Playwright/e2e; report gate {green, summary, command, flaky}. ${WRAPPED}:
@@ -1085,7 +1095,7 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
       { label: `${n} validate`, phase: 'Whole-branch', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: RECHECK, gated: true, checks: tip.checks.length }), tip),
   ])
   if (!rev || !val) return fail(!rev ? died('integrated review', `${n} review`) : died('whole-branch validator', `${n} validate`))
-  if (!solo && !same(rev.headSha, val.sha)) return fail(`review saw ${rev.headSha}, validator saw ${val.sha}`)
+  if (!solo && !since && !same(rev.headSha, val.sha)) return fail(`review saw ${rev.headSha}, validator saw ${val.sha}`)
   noteFlaky(r.repo, val)
   addQs(res.questions, val.questions)
   Object.assign(res, { sha: val.sha, verdict: val.verdict, sections: val.sections, tests: val.tests, seams: rev.seams })
@@ -1465,7 +1475,7 @@ verdict = pass only with the gate green and no blocking finding; sha = the commi
 if (A.solo) return await soloRun()
 
 // ---- wiring ---------------------------------------------------------------
-log(`${STAGE === 'wholeBranch' ? 'whole-branch re-validation' : `${W.length} workstream(s)`} across ${REPOS.length} repo(s); cycles=${CYCLES ?? 'converge'} (hard cap ${CAP})`)
+log(`${STAGE === 'wholeBranch' ? `whole-branch re-validation${Object.keys(SINCE).length ? ` (scoped: ${Object.keys(SINCE).map(name).join(', ')})` : ''}` : `${W.length} workstream(s)`} across ${REPOS.length} repo(s); cycles=${CYCLES ?? 'converge'} (hard cap ${CAP})`)
 // resume: one read-only probe per repo rebuilds each workstream's state from git before any stage. Its prompt names the resumed run,
 // this call's ordinal and a digest of this call's resume inputs, so a later resume of the same run never replays an earlier probe's state.
 // shortcut: two calls with byte-identical args (a call that returned no result, re-run with the same carryForward) share a probe; a per-call nonce would fix it, if the tool ever gives one.
@@ -1512,7 +1522,7 @@ const dropped = wsResults.filter(w => w.dropped).map(w => w.id)
 const skipped = new Set(repoResults.filter(r => r.verdict === 'skipped').map(r => r.repo))
 const shipped = skipped.size < REPOS.length
 const paused = repoResults.some(r => r.verdict === 'paused' || r.verdict === 'incomplete') // contracts, docs and the drift audit wait for the user's human check, or for every planned workstream
-const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || (wsResults.some(w => w.merged && byId[w.id].repo === r.repo) ? `not read: the whole-branch pass ended early; read ${O}/${r.featureBranch}` : 'nothing merged')} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE
+const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || (wsResults.some(w => w.merged && byId[w.id].repo === r.repo) ? `not read: the whole-branch pass ended early; read ${O}/${r.featureBranch}` : 'nothing merged')} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE + (Object.keys(SINCE).length ? `\nScoped fix-up re-run: earlier passes checked ${REPOS.filter(r => SINCE[r.repo]).map(r => `${r.repo} up to ${SINCE[r.repo]}`).join(', ')}; there, read and judge only the delta (${REPOS.filter(r => SINCE[r.repo]).map(r => `${SINCE[r.repo]}..${O}/${r.featureBranch}`).join(', ')}) and what it touches, in place of the whole diff.` : '')
 const driftWanted = !!A.decisionLog && shipped && !paused
 const driftShort = driftWanted && short('drift audit') // short last: it records a stop only when the audit would run
 const driftRan = driftWanted && !driftShort

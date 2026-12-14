@@ -39,7 +39,7 @@ function mock(args, sc = {}) {
   return { agent, prompts, schemas, all }
 }
 const BRIEF = 'Finish summary(); call ledger.owners.distinct_owners and do not edit ledger/owners.py.'
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: BRIEF, gate: 'npm test', ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: BRIEF, gate: 'npm test', ...extra })
 const go = async (args, sc) => { const m = mock(args, sc); const r = await Run(args, m.agent, parallel, () => {}, free); return { r, ...m } }
 const fails = []
 const t = async (name, fn) => { try { await fn() } catch (e) { fails.push(`${name}: ${e.message.split('\n')[0]}`) } }
