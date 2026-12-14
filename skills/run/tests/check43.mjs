@@ -103,6 +103,18 @@ await t('lite: false keeps the reviews on sonnet; opus is unchanged', async () =
     assert(has(order, 'a review c1'), JSON.stringify(w) + ' ' + order)
   } })
 
+await t('an explicit reviewModel keeps the review on a sonnet workstream', async () => {
+  const { order } = await go({ workstreams: [ws('a', { reviewModel: 'fable' })] }, {})
+  assert(has(order, 'a review c1'), order.join(', '))
+  assert(!has((await go({ workstreams: [ws('a', { reviewModel: 'fable', lite: true })] }, {})).order, 'a review c1'), 'an explicit lite: true still drops it') })
+await t('the integrated review names the lite workstreams and grills their merge diffs', async () => {
+  const LINE = 'had no per-workstream review: review their merge diffs in full with the lenses below'
+  const { all } = await go({ workstreams: [ws('a'), ws('b', { model: 'opus' }), ws('c')] }, {})
+  const p = all['one review'][0]
+  assert(p.includes(`a, c ${LINE}`), p.slice(0, 600))
+  const reviewed = await go({ workstreams: [ws('a', { model: 'opus' }), ws('b', { model: 'opus' })] }, {})
+  assert(!reviewed.all['one review'][0].includes(LINE), 'no lite workstream: no line')
+  assert(p.length > reviewed.all['one review'][0].length + 200, 'the lite review carries the grilling lenses') })
 // ---- fixupFrom: a scoped whole-branch re-run ----
 const H = SHA(777), P = SHA(778)
 const CF = (passed = { verdict: 'pass', sha: P, open: [], findings: [], questions: [], notes: [], escalations: [], churn: [] }) => ({ call: 1, workstreams: {}, repos: { '/r/one': { shared: [], passed } } })
@@ -161,6 +173,15 @@ await t('fixupFrom: the scoped repo skips the integrated review and validates on
   assert(/read [^.]* in full/.test(all.drift[0].split('Scoped fix-up re-run')[1] || ''), 'the drift audit scopes its hunt, not its reading')
   assert(r.repos.every(x => x.verdict === 'pass'), JSON.stringify(r.repos.map(x => x.verdict)))
   assert(/skipped: scoped fix-up re-run/.test(r.repos.find(x => x.repo === '/r/one').seams)) })
+await t('fixupFrom: a validator critical on fixupFrom fails the repo before any fix round', async () => {
+  const refuse = { 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1', 'critical', 'fixupFrom')] }) }
+  const { r, order } = await go({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': P }, workstreams: [ws('a')] }, refuse)
+  assert(!order.some(L => / fix r\d/.test(L)), order.join(', '))
+  const one = r.repos[0]
+  assert.equal(one.verdict, 'fail')
+  assert(one.escalations.some(e => e === 'fixupFrom refused for /r/one: issue V-F1; re-run stage wholeBranch without fixupFrom'), JSON.stringify(one.escalations))
+  const full = await go({ stage: 'wholeBranch', carryForward: CF(), workstreams: [ws('a')] }, refuse)
+  assert(has(full.order, 'one fix r1'), 'an unscoped run keeps its fix loop: ' + full.order) })
 await t('fixupFrom: check-args passes it with a warning that the first re-run after any code fix-up is always full', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'check43-'))
   try {
@@ -171,6 +192,15 @@ await t('fixupFrom: check-args passes it with a warning that the first re-run af
     assert(/WARN fixupFrom/.test(res.stdout + res.stderr) && /first re-run after any code fix-up is always full/.test(res.stdout + res.stderr), res.stdout + res.stderr)
     writeFileSync(f, JSON.stringify({ skillDir: '/s', stage: 'wholeBranch', workstreams: [ws('a')] }))
     assert(!/WARN/.test(spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' }).stdout))
+    // cycles: null (converge) and carryForward's passed: null are the documented ways to ask; every other null is refused
+    for (const [a, ok] of [[{ cycles: null }, true], [{ stage: 'wholeBranch', carryForward: CF(null), fixupFrom: { '/r/one': H } }, true], [{ maxCycles: null }, false], [{ cycles: 1, wbRounds: null }, false]]) {
+      writeFileSync(f, JSON.stringify({ skillDir: '/s', workstreams: [ws('a')], ...a }))
+      const out = spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' })
+      assert.equal(out.status, ok ? 0 : 1, JSON.stringify(a) + ' ' + out.stdout + out.stderr)
+      if (!ok) assert(/null at /.test(out.stdout), out.stdout)
+    }
+    writeFileSync(f, JSON.stringify({ skillDir: '/s', workstreams: [ws('a', { lite: null })] }))
+    assert(/null at workstreams\[0\]\.lite/.test(spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' }).stdout), 'a nested null is still refused')
   } finally { rmSync(dir, { recursive: true, force: true }) } })
 await t('fixupFrom: documented with its rule', async () => {
   assert(/fixupFrom/.test(core) && /fixupFrom/.test(refs['args-and-sizing.md']))

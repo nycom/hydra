@@ -24,8 +24,9 @@ const key = r => String(r).replace(/^~\//, `${homedir()}/`).replace(/\/+$/, '')
 
 const extraRules = a => {
   const fails = []
+  // except cycles: null (converge) and carryForward, a result passed back whole (passed: null = the stage never passed)
   const walk = (v, at) => v === null ? fails.push(`null at ${at || 'the top'}: leave the key out`)
-    : typeof v === 'object' && Object.entries(v).forEach(([k, x]) => walk(x, Array.isArray(v) ? `${at}[${k}]` : at ? `${at}.${k}` : k))
+    : typeof v === 'object' && Object.entries(v).forEach(([k, x]) => !at && ['cycles', 'carryForward'].includes(k) || walk(x, Array.isArray(v) ? `${at}[${k}]` : at ? `${at}.${k}` : k))
   walk(a, '')
   const W = Array.isArray(a?.workstreams) ? a.workstreams : [], R = Array.isArray(a?.repos) ? a.repos : []
   const spellings = {}

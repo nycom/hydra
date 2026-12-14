@@ -120,7 +120,7 @@ Implementation is never below Sonnet.
 - **Model per workstream, always explicit:** `sonnet` for routine/bounded work,
   `opus` for complex work (multi-file features, concurrency, tricky contracts).
   Never below Sonnet. Fable implements only in VERY complex cases, outside the workflow. Reviews run one tier above the author (opus → fable;
-  sonnet → opus only with `lite: false`; `reviewModel` overrides). Validators stay on opus.
+  sonnet → opus with `lite: false`; a `reviewModel` keeps them and overrides). Validators stay on opus.
 - **Heuristic-heavy builds** (language matching, guards, classifiers): before
   Run 1, write a case table, the field inputs plus about 40 negatives, each
   mapped to its expected action; the user approves it during grilling and it

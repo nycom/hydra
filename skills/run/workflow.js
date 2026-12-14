@@ -32,9 +32,9 @@ for (const w of W) {
   w.repo = norm(w.repo)
   w.base ||= 'main'
   if (/^(docs|wbfix\d+)$/.test(w.branch.startsWith(`${w.featureBranch}--`) ? w.branch.slice(w.featureBranch.length + 2) : '')) throw new Error(`workstream ${w.id}: branch ${w.branch} is reserved for the run's side branches (${w.featureBranch}--docs, ${w.featureBranch}--wbfix<n>)`)
-  w.reviewModel ||= w.model === 'opus' ? 'fable' : 'opus' // one tier above the author
   if (w.lite != null && typeof w.lite !== 'boolean') throw new Error(`workstream ${w.id}: lite must be a boolean`)
-  w.lite ??= w.model === 'sonnet' // sonnet: no reviewer, the opus validator is the check; lite: false keeps the reviews
+  w.lite ??= w.model === 'sonnet' && !w.reviewModel // sonnet: no reviewer, the opus validator is the check; lite: false or a reviewModel keeps the reviews
+  w.reviewModel ||= w.model === 'opus' ? 'fable' : 'opus' // one tier above the author
   if (w.humanCheck != null && !(typeof w.humanCheck === 'string' && w.humanCheck.trim())) throw new Error(`workstream ${w.id}: humanCheck must be non-empty instructions for the user`)
   if (w.after != null && !(Array.isArray(w.after) && w.after.length && w.after.every(x => typeof x === 'string'))) throw new Error(`workstream ${w.id}: after must be a non-empty array of workstream ids`)
 }
@@ -1055,6 +1055,7 @@ async function runRepo(r, mine) {
   }
   // a lite one had no reviewer in its cycles, so it keeps the integrated review
   const solo = merged.length === 1 && same(merged[0].preMergeSha, merged[0].baseAtMerge) && !byId[merged[0].id].lite
+  const unreviewed = merged.filter(w => byId[w.id].lite).map(w => w.id) // their merge diffs get the full lenses here
   const since = SINCE[r.repo] // a scoped fix-up re-run: the integrated review ran on an earlier pass
   // since is a sha of the full stage's own pass (reviewed, validated or final), or that stage never passed: no later full pass is known,
   // so only a docs-only delta may be scoped. It is listed from the pass's latest head, so the pass's own fix rounds never count against it.
@@ -1069,7 +1070,7 @@ async function runRepo(r, mine) {
 
   const [rev, val] = await parallel([
     async () => since ? { findings: [], seams: `skipped: scoped fix-up re-run (fixupFrom ${since}); the integrated review ran on an earlier pass` } : solo ? { findings: [], seams: `skipped: ${merged[0].id} is the only workstream and merged onto ${r.featureBranch} at its base; no seam to check` } : step(
-      `Integrated review of ${r.repo}: git fetch${FETCH}, then the whole feature-branch diff ${range}. All workstreams are merged; hunt the cross-workstream seams the per-workstream reviews could not see.
+      `Integrated review of ${r.repo}: git fetch${FETCH}, then the whole feature-branch diff ${range}. All workstreams are merged; hunt the cross-workstream seams the per-workstream reviews could not see.${unreviewed.length ? `\n${unreviewed.join(', ')} had no per-workstream review: review their merge diffs in full with the lenses below.` : ''}
 ${RO(r.repo, 'wb-rev')}
 
 Briefs:
@@ -1077,7 +1078,7 @@ ${briefs}
 
 Seam inventory first: for each workstream merge commit M (git log --first-parent --merges --format='%H %s' ${range.replace('...', '..')}; the subject names the workstream branch), git diff M^1 M and list what it changed at its edges: signatures, fields, config/env keys, defaults, enum values, error shapes. Grep for their use sites in the other workstreams' diffs. Return each intersection as its own line in seams (producer change -> use site -> compatible or not); an incompatible one is also a finding of kind "integration"; a first-parent merge of the base or parent branch into this branch is an up-merge: use it as a producer only and file nothing inside it when its diff lies outside the review range; any other merge whose diff lies inside the review range is reviewable code, whoever authored it.
 
-${LENSES(false)}
+${LENSES(unreviewed.length > 0)}
 ${ACC_REVIEW}${DROP}
 ${SEV}
 headSha = the ${O}/${r.featureBranch} commit you reviewed. Ids: W-F1, W-F2, ...`,
@@ -1115,6 +1116,9 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
   const resolved = f => val.verified?.includes(f.id)
   for (const f of carried.filter(resolved)) settle(book, f.id, 'fixed')
   findings = [...collapse(rev.findings, val.findings), ...redGate(val, 'V-G'), ...carried.filter(f => !resolved(f)), ...shared, ...handed]
+  // the scoped validator refused the fixupFrom sha (off the branch, or a delta that is not docs-only): no fix round can make that pass
+  const refused = since && val.findings.find(f => blocking(f) && f.where === 'fixupFrom')
+  if (refused) return fail(`fixupFrom refused for ${r.repo}: ${refused.issue}; re-run stage wholeBranch without fixupFrom`)
 
   for (let round = 1; round <= WB_ROUNDS && findings.some(blocking); round++) {
     if (short(`${n} whole-branch fix round ${round}`)) return fail(`token budget below the ${RESERVE} reserve before whole-branch fix round ${round}; resume with resumeFromRunId, resume and carryForward = this result's carryForward`)
