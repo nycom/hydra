@@ -79,6 +79,25 @@ The top level is in SKILL.md, section 4.
   it; it may be absent from `open` (a minor nobody re-raised, or an escalation
   awaiting the user). Count a carried minor once.
 
+**Solo results** (`solo: true`): the top level is `{solo: true, stage, budget,
+questions, dropped, workstreams, repos, drift, crossRepo, otherDocs}`: no `cycles`,
+`maxCycles`, `humanCheck` or `carryForward`; `crossRepo` is `null`, `otherDocs`
+`[]` and `drift.verdict` `skipped`.
+
+- per part (`workstreams[]`): `{id, branch, sha, range, merged, status, probes,
+  inventory, counts, open, findings, notes, escalations}`. `branch` is the feature
+  branch and `sha` the part's own commit, `range` its `<from>..<sha>`. `status` is
+  `built` (no valid probe: its `escalations` say why) or `probed`. `probes` is the
+  table `[{n, name, status: ran|n/a, command, result, reason}]`, `inventory` the
+  probe-13 table `[{item, source, where, command, result, seamRan}]`, `counts`
+  `{blocking, minor}` as the probe reported them. `notes` names the `n/a` probes.
+  Ledger stages: `probe`, `recheck r<n>`.
+- the one repo (`repos[0]`): `{repo, featureBranch, sha, finalSha, verdict: pass|fail,
+  sections, tests, seams, inventory, counts, fixRounds, open, findings, questions,
+  notes, escalations, flaky}`. `sha` is the head the run ended on; `seams` the final
+  pass's `[{producer, consumer, command, result}]`, `inventory` its probe-13 table
+  across parts, `open` and `findings` (stage `final`) its findings.
+
 ## Acting on them
 
 - **Cross-run churn:** if two consecutive `wholeBranch` runs return a non-empty

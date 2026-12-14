@@ -38,7 +38,7 @@ arg here goes at the level its name or the example shows.
 | `decisionLog` | none | absolute path to the log of the user's answers; binding for every agent through the hard rules (a missing file is critical, or `blocked` (or `ok=false` with notes) for any agent that pushes). Setting it also turns on the drift audit: one read-only `fable` agent after the repos are final, skipped when nothing shipped, during a `humanCheck` pause or an `incomplete` repo, or when the token reserve is short. Result `drift: {verdict: pass\|drift\|failed\|died\|skipped, items: [{repo, where, change}], sections, notes}` (`failed` = the agent could not read the log or a repo; its items are kept under `drift.unconfirmed`, never questions); each item becomes a revert-by-default question, and a `died`, `failed` or reserve-`skipped` audit adds one question whose default re-runs `stage: "wholeBranch"` to audit drift |
 | `wbReviewModel` | repo's highest `reviewModel` | `sonnet`, `opus` or `fable`; overrides only the integrated whole-branch review model, not the workstream reviews |
 | `agentTypes` | none | an object that replaces the agent type of a role: `{implementer, reviewer, validator}`, each optional, each an agent type name as the Agent tool lists it (`hydra:validator`, `my-reviewer`). Unset: the bare role names. Prompts and models are unchanged. Keep it the same on every resume |
-| `solo` | `false` | `true`: one author builds every part, then fixed probes per part instead of review cycles and merges (see **Solo**). A non-boolean throws, and so do more than 6 workstreams, workstreams in 2+ repos and `stage`: "use full Hydra (drop solo)". `false` or unset: the run is unchanged |
+| `solo` | `false` | `true`: one author builds every part, then fixed probes per part instead of review cycles and merges (see **Solo**). A non-boolean throws, and so do more than 6 workstreams, workstreams in 2+ repos, `stage` and the args solo has no step for: "use full Hydra (drop solo)". `false` or unset: the run is unchanged |
 | `stepTool` | none | a tool name (`/^[\w-]+$/`). When set, every worker prompt ends with a paragraph telling the worker to report its steps with that tool and to send `failed` only when its own attempt failed (findings and a red gate it was asked to run are results). Unset: prompts are unchanged. Adds about 55 tokens per agent |
 | `workstreams[].lite` | `false` | for small pure files: implement, then the clean-review validator alone (acceptance tests, full-range test guard, gate, trial merge); no reviewer ever runs. A critical or major it files gets a fix and a delta validation per cycle, capped by `maxCycles` as usual. Still merged, and covered by the whole-branch pass. A lite workstream alone on its untouched base gets no reviewer at all: the integrated review is skipped too, so only validators see it |
 | `workstreams[].humanCheck` | none | instructions for the user's by-eye check. Once this workstream merges, its repo's whole-branch pass waits for the answer; other merges do not (see Human checks in `<skill dir>/references/questions-and-resume.md`) |
@@ -54,37 +54,62 @@ arg here goes at the level its name or the example shows.
 **Solo** (`solo: true`): for up to 6 small parts in one repo, where parallel
 authors, per-workstream review cycles and merges cost more than they find. Each
 workstream is a part; its `brief`, `gate`, `files`, `checks`, `after` and the
-repo's `regen`, `copyExcluded`, `knownRed`, `smoke` and the `decisionLog` apply as
-usual (a `dropped` part is not built), and its `model`, `branch`, `reviewModel`,
-`quickGate` and `lite` are not used. One workflow call:
+repo's `regen`, `copyExcluded`, `knownRed`, `smoke`, plus `acceptance`, `stopRule`
+and `decisionLog`, apply as usual (a `dropped` part is not built). `branch` and
+`model` stay required by the args check but are not used, nor are `reviewModel`,
+`quickGate`, `lite`, `cycles`, `maxCycles`, `wbRounds` and `wbReviewModel`. One
+workflow call:
 
 1. Build: one `implementer` on opus (effort high) builds every part in `after`
    order on the feature branch itself, one commit per part, the gate green before
-   each commit. Shared files are its own to commit in a solo run.
+   each commit. Shared and generated files are its own to commit in a solo run.
+   Any block (`blocked`, `ok=false`) stops the run with its questions.
 2. Probe: one `validator` per part on opus (effort high), all at once, read-only,
-   given the part's brief, the decision log and its commit range. Each answers a
-   fixed list of 13 probes plus 2 of its own picks (hard-rule negatives, paths,
-   fail-open parsing, malformed input, vacuous pass, swallowed errors, duplicate
-   rules, contract seam, boundaries, mutation, test integrity, drift, inventory),
-   each one `ran` with its command and result or `n/a` with a reason. A probe with
-   neither makes the result invalid: the step is redone, as for a dead agent.
+   given the part's brief, its commit range, the user's `decisionLog` and the
+   author's decisions. Those decisions are claims to grill: only the brief and
+   the user's log authorise behaviour, and an author decision that adds behaviour
+   is a drift candidate. Each answers a fixed list of 13 probes plus 2 of its own
+   picks (hard-rule negatives, paths, fail-open parsing, malformed input, vacuous
+   pass, swallowed errors, duplicate rules, contract seam, boundaries, mutation,
+   test integrity, drift, inventory), each `ran` with its command and result
+   (exit code first) or `n/a` with a reason of a few words. The result is invalid
+   and the step redone, as for a dead agent, when a probe is missing, a command,
+   result or reason is empty or a placeholder (none, n/a, skipped), probe 11, 12
+   or 13 is `n/a`, the inventory is empty, or `counts` do not match the findings.
+   The part's `notes` list its `n/a` probes. With `regen` set, a diff the recipe
+   produces at the commit under test is a stale generated file: a major finding.
 3. Fix: one opus `implementer` fixes every blocker and every minor with a
    reproducer, each with a test red before the fix.
 4. Recheck: the part validators of those findings run again fresh, with the
-   findings and the fixer's answers: every reproducer again, and the siblings of
-   each fix. At most one more fix round; what is still open is reported.
+   findings and the fixer's answers: every reproducer again, the red-before-fix
+   test, and the siblings of each fix. A sent finding the recheck neither verifies
+   nor raises again stays open. A recheck that dies leaves its findings waiting:
+   the next round rechecks them without sending them to the fixer again. At most
+   one more fix round; what is still open is reported. A blocker the recheck
+   accepts as `escalated` is the user's call: it holds the run (verdict `fail`)
+   with its question, as an escalated blocker holds a merge in full Hydra.
 5. Final: one opus `validator` on the whole branch: gate, hygiene, the inventory
    probe across every part and the cross-part seams (real producer → real consumer).
+   A fix step that died or did not finish skips it: the remote may hold an
+   unvalidated push.
 
-Refused with one line (use full Hydra, drop `solo`): more than 6 parts, or parts
-in 2+ repos, since a run of 2+ repos always carries a cross-repo contract check
-that solo has no step for; so is `stage`. The result keeps the usual top level with `solo: true`,
-`crossRepo: null` and `drift.verdict` `skipped` (probe 12 covers drift);
-each workstream entry carries its `probes` table, `inventory`, `range` and
-`open`, and the one repo entry its `fixRounds`, `seams`, `inventory` and `open`.
+The repo verdict is `pass` only when the final pass passed on the head, every
+part was probed, nothing blocking is open and nothing was escalated.
 `tokenReserve` is checked before the probes, each fix round and the final pass.
-Not in solo: `humanCheck` pauses, docs sync, the drift audit, `carryForward`
-resumes, and `cycles`, `maxCycles`, `wbRounds`, `wbReviewModel` and `docsRepos`.
+
+Refused with one line (use full Hydra, drop `solo`): more than 6 parts; parts in
+2+ repos, since a run of 2+ repos always carries a cross-repo contract check that
+solo has no step for; `stage`; and the args solo has no step for: `humanCheck`,
+`humanChecks`, `docsRepos`, `carryForward`, `resume`, `repos[].reviewSharedEdits: true`
+and `repos[].commitPrefix`. So solo has no human-check pause, docs sync, drift
+audit (probe 12 covers drift) or resume; the result fields: **Solo results** in
+`<skill dir>/references/results.md`.
+
+**After a solo `fail`:** a solo run is not resumable. Re-running it on the same
+branch stops at the build once fix commits sit past the last part (it never
+probes pre-fix part commits again); a branch that stopped before any fix is
+built on where it left off. To finish a branch that carries fixes, drop `solo` and
+re-run with `stage: "wholeBranch"` on the same workstreams, or fix by hand.
 
 **Step reports** (`stepTool`, optional): when a progress panel offers a step
 tool, read the `tools:` line of the agent files of the three settled types; only
