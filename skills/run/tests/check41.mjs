@@ -363,6 +363,54 @@ await t('45 each recheck\'s unasked-change rule names every finding of the fix r
     const sent = p(`${own} recheck r1`).split('Findings on this part sent to the fixer:\n')[1].split('\n')[0]
     assert(sent.includes(`${own}-P1`) && !sent.includes(`${other}-P1`), sent) } })
 
+await t('46 a final pass invalid 3 times says so, with its last reason, and keeps its findings', async () => {
+  const off = { verdict: 'fail', findings: [F('F-1')], counts: { blocking: 0, minor: 0 } }
+  const { r, calls } = await go({ solo: true, workstreams: [ws('a')] }, { 'solo final': () => off })
+  assert.equal(tries(calls, 'solo final'), 3)
+  const e = r.repos[0].escalations.join(' ')
+  assert(/the final validator returned an invalid result 3 times: counts .* do not match the findings \(1 blocking, 0 minor\)/.test(e) && !/died/.test(e), e)
+  assert(r.repos[0].open.includes('major x.py:3: issue F-1'), JSON.stringify(r.repos[0].open))
+  assert(r.repos[0].findings.some(x => x.id === 'F-1' && x.status === 'open' && x.stage === 'final'), 'in the ledger')
+  assert.equal(r.repos[0].verdict, 'fail')
+  const p = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ inventory: [] }) })
+  assert(p.r.workstreams[0].escalations.some(x => /returned an invalid result 3 times: inventory is empty/.test(x)), JSON.stringify(p.r.workstreams[0].escalations)) })
+await t('47 the probe and final prompts state the row rules; a missing item with its search and output is a valid row', async () => {
+  const { calls } = await go({ solo: true, workstreams: [ws('a')] }, {})
+  const p = L => calls.find(c => c.o.label === L).p
+  for (const L of ['a probe', 'solo final']) {
+    assert(p(L).includes('a missing item: the search you ran and its output'), `${L}: missing item`)
+    assert(/inventory row with a placeholder item, source, command or result/.test(p(L)), `${L}: inventory row rule`) }
+  assert(/an empty inventory/i.test(p('solo final')) && /counts that do not match your findings/.test(p('solo final')) && /discarded and the step redone/.test(p('solo final')), 'final: inventory and counts rules')
+  const missing = { item: 'done-when 2: a --dry-run flag', source: 'brief a', where: '', command: 'grep -rn -- "--dry-run" a/', result: 'exit 1, no match', seamRan: 'n/a' }
+  const own = { inventory: [ROW, missing], findings: [F('x-1')] }
+  const a = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => own })
+  assert.equal(tries(a.calls, 'a probe'), 1, 'probe')
+  const f = await go({ solo: true, workstreams: [ws('a')] }, { 'solo final': () => ({ ...own, verdict: 'fail' }) })
+  assert.equal(tries(f.calls, 'solo final'), 1, 'final')
+  const blank = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ inventory: [{ ...missing, command: '', result: '' }] }) })
+  assert.equal(tries(blank.calls, 'a probe'), 3, 'a missing item with no search is still no answer') })
+await t('48 the solo fixer reads the acceptance table and the stop rule; the recheck runs the acceptance rows', async () => {
+  const { calls } = await go({ solo: true, acceptance: '/t/acc.md', stopRule: 'wrong output, a crash', workstreams: [ws('a')] }, busy)
+  const p = L => calls.find(c => c.o.label === L).p
+  assert(p('solo fix r1').includes('Acceptance table (user-approved, binding): /t/acc.md') && p('solo fix r1').includes('Stop rule in force'), 'fix')
+  assert(p('a recheck r1').includes('run every row of the acceptance table'), 'recheck')
+  const plain = await go({ solo: true, workstreams: [ws('a')] }, busy)
+  const q = plain.calls.find(c => c.o.label === 'solo fix r1').p
+  assert(!q.includes('Acceptance table') && !q.includes('Stop rule in force'), 'none without the args') })
+await t('49 the solo fixer cannot answer carried: solo has no whole-branch pass to hand it to', async () => {
+  const { calls } = await go({ solo: true, workstreams: [ws('a')] }, busy)
+  const action = calls.find(c => c.o.label === 'solo fix r1').o.schema.properties.answers.items.properties.action.enum
+  assert(!action.includes('carried') && ['fixed', 'answered', 'declined', 'escalated'].every(x => action.includes(x)), JSON.stringify(action))
+  assert(!calls.find(c => c.o.label === 'solo fix r1').p.includes('"carried"'), 'the fix prompt never offers carried') })
+await t('50 every part dropped: no agent runs, and the result says why', async () => {
+  const { r, calls } = await go({ solo: true, dropped: ['a', 'b'], workstreams: [ws('a'), ws('b')] }, {})
+  assert.equal(calls.length, 0, calls.map(c => c.o.label).join())
+  assert.deepEqual([r.solo, r.dropped, r.workstreams, r.repos[0].verdict], [true, ['a', 'b'], [], 'skipped'])
+  assert(/every part dropped/.test(r.repos[0].sections), r.repos[0].sections) })
+await t('51 a recheck that re-raises a finding not sent to it leaves that id open once', async () => {
+  const { r } = await go({ solo: true, workstreams: [ws('a')] }, { ...busy, 'a recheck r1': () => ({ verified: ['a-P1', 'a-P2'], findings: [F('a-P3', 'minor', 'none')] }) })
+  assert.deepEqual(r.workstreams[0].open, ['minor x.py:3: issue a-P3']) })
+
 // ---- non-solo runs unchanged ----
 // a smoke check only: check38's prompt-golden manifest is the real proof that runs without solo did not move
 await t('15 solo false runs the same calls, byte for byte, as solo absent', async () => {

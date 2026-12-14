@@ -98,6 +98,8 @@ args: {
 
 Everything else is optional: [SKILL.md](skills/run/SKILL.md#3-run-the-workflow) has the args nearly every run sets, [args-and-sizing.md](skills/run/references/args-and-sizing.md) the rest, and [questions-and-resume.md](skills/run/references/questions-and-resume.md) what a resume passes back. Stacked PRs and local-only runs are opt-in modes with their own files in `skills/run/references/`.
 
+For up to 6 small parts in one repo, `solo: true` runs one opus author, fixed probes per part and one final pass instead of review cycles and merges: see "Solo" in [args-and-sizing.md](skills/run/references/args-and-sizing.md).
+
 ### From a blueprint plan
 
 A sealed plan dir from `/blueprint:plan` ([nycom/blueprint](https://github.com/nycom/blueprint)) can be passed instead of a free-text plan: `/hydra:run <sealed plan dir>`. Hydra reads its `launch.json` as the args and does not decompose again. `skills/run/check-args.mjs` validates a planner's args against `workflow.js` and reports whether the seal is fresh and whether the plan review can be skipped. How a plan dir is read, resumed and kept read-only: [planned-runs.md](skills/run/references/planned-runs.md).
@@ -110,8 +112,8 @@ Each step asks for a model tier by name (`sonnet`, `opus` or `fable`), never a d
 |---|---|---|
 | Plan review, before the run | `fable` | no arg |
 | Brief review, before launch (two or more workstreams, or an added default) | `opus` | no arg |
-| Workstream author and fixer | `sonnet` or `opus`, set per workstream; a blocker that survives two fix rounds gets one `opus` fix | `workstreams[].model` |
-| Workstream review | one tier above the author: `fable` for an `opus` author; `opus` for a `sonnet` author only with `lite: false` (a `sonnet` workstream is `lite` by default: no review, its `opus` validator is the check) | `workstreams[].reviewModel`, `workstreams[].lite` |
+| Workstream author and fixer | `sonnet` or `opus`, set per workstream; a blocker that survives two fix rounds gets one `opus` fix. A `solo` run ignores it: its author and fixer are `opus`, effort high | `workstreams[].model` |
+| Workstream review | one tier above the author: `fable` for an `opus` author; `opus` for a `sonnet` author only with `lite: false` or an explicit `reviewModel` (a `sonnet` workstream is `lite` by default: no review, its `opus` validator is the check) | `workstreams[].reviewModel`, `workstreams[].lite` |
 | Whole-branch review | the repo's highest `reviewModel` | `wbReviewModel` |
 | Whole-branch fix | the repo's highest workstream `model` | `workstreams[].model` |
 | Validators, the contract check and the retrospective | `opus` | no arg |

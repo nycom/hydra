@@ -80,14 +80,18 @@ workflow call:
    with `none`, `n/a`, `not applicable`, `skipped` or `not run`, an `n/a` reason is under
    12 characters, probe 11, 12 or 13 is `n/a`, the inventory is empty or has a
    placeholder item, source, command or result, or `counts` do not match the
-   findings; the redo names the rule each row broke.
+   findings; the redo names the rule each row broke. A missing done-when item is
+   an honest row with `where` empty and the search the validator ran as its
+   command and result.
    The part's `notes` list its `n/a` probes. With `regen` set, a diff the recipe
    produces at the commit under test is a stale generated file: a major finding.
 3. Fix: one opus `implementer` fixes every blocker and every minor with a
-   reproducer, each with a test red before the fix.
+   reproducer, each with a test red before the fix. It reads `acceptance` and
+   the `stopRule` as the full-Hydra fixers do, and has no `carried` answer
+   (solo has no whole-branch pass to hand a finding to).
 4. Recheck: the part validators of those findings run again fresh, with the
    findings and the fixer's answers: every reproducer again, the red-before-fix
-   test, and the siblings of each fix. The delta holds every part's fixes, so a
+   test, and the siblings of each fix, plus the `acceptance` rows. The delta holds every part's fixes, so a
    hunk is an unasked change only if it serves no finding sent to the fixer in it,
    whatever its part. A sent finding the recheck neither verifies
    nor raises again stays open. A recheck that dies leaves its findings waiting:
@@ -97,12 +101,14 @@ workflow call:
    with its question, as an escalated blocker holds a merge in full Hydra.
 5. Final: one opus `validator` on the whole branch: gate, hygiene, the inventory
    probe across every part and the cross-part seams (real producer → real consumer).
-   Its inventory follows the same rules. A fix step that died or did not finish
-   skips it: the remote may hold an unvalidated push.
+   Its inventory follows the same rules. A result invalid 3 times is reported
+   as such, with its last reason, and its findings stay open. A fix step that
+   died or did not finish skips it: the remote may hold an unvalidated push.
 
 The repo verdict is `pass` only when the final pass passed on the head, every
 part was probed, nothing blocking is open and nothing was escalated.
 `tokenReserve` is checked before the probes, each fix round and the final pass.
+With every part dropped no agent runs and the verdict is `skipped`.
 
 Refused with one line (use full Hydra, drop `solo`): more than 6 parts; parts in
 2+ repos, since a run of 2+ repos always carries a cross-repo contract check that
