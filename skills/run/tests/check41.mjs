@@ -136,7 +136,7 @@ await t('10 a probe with neither a command nor n/a makes the validator result in
   const gap = table({ 4: { command: '', status: 'ran' } })
   const { r, calls } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': (p, k) => k === 1 ? { probes: gap, findings: [] } : {} })
   const again = calls.find(c => c.o.label === 'a probe attempt 2')
-  assert(again && /invalid/.test(again.p) && /probe\(s\) 4\b/.test(again.p), 'a second attempt names the gap')
+  assert(again && /invalid/.test(again.p) && /probe 4: placeholder command/.test(again.p), 'a second attempt names the gap')
   assert.equal(r.workstreams[0].probes[3].command, 'probe 4', 'the valid result is the one kept')
   const missing = table(); missing.splice(12, 1)
   const na = table({ 5: { status: 'n/a', command: '', reason: 'the part takes no input' } })
@@ -181,7 +181,8 @@ await t('17 placeholder probe tables are invalid: every attempt redone, the part
     'ran with result n/a': table({ 3: { result: 'n/a' } }),
     'ran without a result': table({ 3: { result: '' } }),
     'n/a with a dash': table({ 5: { status: 'n/a', command: '', result: '', reason: '-' } }),
-    'n/a with an unrun word': table({ 5: { status: 'n/a', command: '', result: '', reason: 'skipped for now ok' } }),
+    'n/a with an unrun word': table({ 5: { status: 'n/a', command: '', result: '', reason: 'skipped.' } }),
+    'n/a with a padded placeholder': table({ 5: { status: 'n/a', command: '', result: '', reason: 'N/A -----------' } }),
     'n/a on probe 11': table({ 11: { status: 'n/a', command: '', result: '', reason: 'no tests were changed here' } }),
     'n/a on probe 12': table({ 12: { status: 'n/a', command: '', result: '', reason: 'no behaviour was changed here' } }),
     'n/a on probe 13': table({ 13: { status: 'n/a', command: '', result: '', reason: 'the brief lists no done-when items' } }),
@@ -288,6 +289,63 @@ await t('33 solo fix and build prompts: a block stops the solo run, never contin
 
 await t('34 a final verdict fail fails the run, even with no finding', async () => {
   assert.equal(await verdictOf({ solo: true, workstreams: [ws('a')] }, { 'solo final': () => ({ verdict: 'fail' }) }), 'fail') })
+
+await t('35 a legitimate row that starts with a placeholder word is an answer, not a placeholder', async () => {
+  const probes = table({ 2: { status: 'n/a', command: '', result: '', reason: 'None of the changed files take a path argument' }, 3: { status: 'n/a', command: '', result: '', reason: 'N/A: the part parses no values at all' }, 4: { result: 'none found, exit 1' } })
+  const { calls, r } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ probes }) })
+  assert.equal(tries(calls, 'a probe'), 1)
+  assert.equal(r.repos[0].verdict, 'pass') })
+await t('36 the redo names the rule each row broke', async () => {
+  const probes = table({ 3: { result: 'none' }, 5: { status: 'n/a', command: '', result: '', reason: 'too short' }, 11: { status: 'n/a', command: '', result: '', reason: 'no tests were touched by it' } }).filter(p => p.n !== 15)
+  const { calls } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ probes }) })
+  const p = calls.find(c => c.o.label === 'a probe attempt 2').p
+  for (const x of ['probe 3: placeholder result', 'probe 5: reason under 12 characters', 'probe 11: must-run probe answered n/a', 'probe 15: missing']) assert(p.includes(x), x) })
+await t('37 inventory rows need real fields, at the probe and at the final pass; the final pass needs an inventory', async () => {
+  for (const row of [{ ...ROW, command: '-' }, { ...ROW, command: 'see above' }, { ...ROW, result: 'as above' }, { ...ROW, result: 'n/a' }, { ...ROW, item: '' }]) {
+    const { calls } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ inventory: [row] }) })
+    assert.equal(tries(calls, 'a probe'), 3, JSON.stringify(row))
+    const f = await go({ solo: true, workstreams: [ws('a')] }, { 'solo final': () => ({ inventory: [row] }) })
+    assert.equal(tries(f.calls, 'solo final'), 3, `final ${JSON.stringify(row)}`) }
+  const e = await go({ solo: true, workstreams: [ws('a')] }, { 'solo final': () => ({ inventory: [] }) })
+  assert.equal(tries(e.calls, 'solo final'), 3)
+  assert.equal(e.r.repos[0].verdict, 'fail') })
+await t('38 an infra fault in solo says to re-run the same solo args, never carryForward', async () => {
+  const m = mock({ solo: true, workstreams: [ws('a')] }, { 'solo build': () => null })
+  const agent = async (p, o) => o.label.startsWith('health ') ? null : m.agent(p, o)
+  const r = await Run({ solo: true, workstreams: [ws('a')] }, agent, m.parallel, () => {}, free)
+  const e = r.repos[0].escalations.join(' ')
+  assert(/re-run the same solo args/.test(e) && !/carryForward/.test(e), e) })
+await t('39 a blocked solo fixer is told where the answer goes', async () => {
+  const { calls } = await go({ solo: true, workstreams: [ws('a')] }, busy)
+  const p = calls.find(c => c.o.label === 'solo fix r1').p
+  assert(/full Hydra \(drop solo\) with stage "wholeBranch", or by hand/.test(p) && !/comes back on a re-run/.test(p)) })
+await t('40 every solo validator runs gated and judged: a gate never run is redone, a red check is a red gate', async () => {
+  const unrun = { ...green, command: '' }
+  for (const [L, sc] of [['a probe', {}], ['a recheck r1', busy], ['solo final', {}]]) {
+    const { calls } = await go({ solo: true, workstreams: [ws('a')] }, { ...sc, [L]: () => ({ gate: unrun, ...(L === 'a recheck r1' ? { verified: ['a-P1', 'a-P2'] } : {}) }) })
+    assert.equal(tries(calls, L), 3, `${L} ungated`) }
+  const chk = ws('a', { checks: ['npm run e2e'] })
+  const exits = { checkExits: [1] }
+  const at = async (L, sc) => (await go({ solo: true, skillDir: '/s', workstreams: [chk] }, { ...sc, 'a probe': () => ({ ...sc['a probe']?.(), checkExits: [0], ...(L === 'a probe' ? exits : {}) }), [L]: () => ({ ...(L === 'a recheck r1' ? { verified: ['a-P1', 'a-P2'] } : {}), ...exits }) }))
+  const p = await at('a probe', {})
+  assert(p.calls.find(c => c.o.label === 'solo fix r1')?.p.includes('a-G'), 'probe: a red check is a red gate')
+  const re = await at('a recheck r1', { ...busy, 'a recheck r2': () => ({ checkExits: [1] }) })
+  assert(re.r.workstreams[0].open.some(x => x.startsWith('critical gate')), 'recheck: a red check is a red gate')
+  const fin = await at('solo final', {})
+  assert(fin.r.repos[0].open.some(x => x.startsWith('critical gate')) && fin.r.repos[0].verdict === 'fail', 'final: a red check is a red gate') })
+await t('41 a fix that says done but not ok fails the round and skips the final pass', async () => {
+  const { r, labels } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ findings: [F('a-P1')] }), 'solo fix r1': () => ({ ok: false }) })
+  assert(!labels.includes('a recheck r1') && !labels.includes('solo final') && r.repos[0].verdict === 'fail', labels.join()) })
+await t('42 the ledger settles verified findings and a green gate', async () => {
+  const { r } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ findings: [F('a-P1')], gate: { ...green, green: false, summary: '1 failed' } }), 'solo fix r1': () => ({ answers: [{ id: 'a-P1', action: 'declined', note: 'by design' }] }), 'a recheck r1': () => ({ verified: ['a-P1'] }) })
+  const st = id => r.workstreams[0].findings.find(e => e.id === id)?.status
+  assert.deepEqual([st('a-P1'), st('a-G')], ['declined', 'fixed']) })
+await t('43 key prompt text: the recheck gets the fixer\'s answers and the unasked-change rule, the fixer the gate, the final pass hygiene and seams', async () => {
+  const { calls } = await go({ solo: true, workstreams: [ws('a')] }, { 'a probe': () => ({ findings: [F('a-P1')] }), 'solo fix r1': () => ({ answers: [{ id: 'a-P1', action: 'fixed', note: 'test t9 red then green' }] }), 'a recheck r1': () => ({ verified: ['a-P1'] }) })
+  const p = L => calls.find(c => c.o.label === L).p
+  assert(p('a recheck r1').includes('test t9 red then green') && p('a recheck r1').includes('unasked change'), 'recheck')
+  assert(p('solo fix r1').includes('gate exit=$?'), 'fix gate')
+  assert(p('solo final').includes('Hygiene:') && p('solo final').includes('Cross-part seams:'), 'final sections') })
 
 // ---- non-solo runs unchanged ----
 // a smoke check only: check38's prompt-golden manifest is the real proof that runs without solo did not move

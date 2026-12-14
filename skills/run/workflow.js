@@ -540,7 +540,7 @@ async function step(prompt, { gated, pushes, checks = 0, invalid, ...opts }, any
   return null
 }
 // why a gated step returned null, for its escalation
-const INFRA = what => `${what} died twice and the health probe failed (auth or tool access): an infra fault, not the work; fix it, then re-run with resumeFromRunId, resume and carryForward = this result's carryForward`
+const INFRA = what => `${what} died twice and the health probe failed (auth or tool access): an infra fault, not the work; fix it, then ${A.solo ? 're-run the same solo args (a branch that already carries fix commits: full Hydra, stage "wholeBranch")' : "re-run with resumeFromRunId, resume and carryForward = this result's carryForward"}`
 const died = (what, label) => infra[label] ? INFRA(what) : !unran[label] ? `${what} died 3 times` : `${what} ${unran[label] === 3 ? 'never ran its gate' : 'died or never ran its gate'} in 3 attempts`
 const unusable = (what, branch, label) => infra[label] ? `${INFRA(what)}; check ${O}/${branch} for an unvalidated push` : `${what} returned no usable result 3 times (died${faked[label] ? ', a placeholder result' : ''} or malformed sha); check ${O}/${branch} for an unvalidated push`
 // Whole-branch fixes and docs land on side branches; a feature branch only fast-forwards to a SHA a validator passed.
@@ -1231,7 +1231,7 @@ const OFF_LIMITS = 'Off-limits: the plugin cache (~/.claude/plugins/cache), othe
 // in solo the author commits generated files, so unlike REGEN a diff the recipe produces at the commit under test is a finding
 const SOLO_REGEN = regen => regen ? `\nBefore running the gate or any test, run the repo's regen recipe in your worktree: ${regen}\nIn a solo run the author commits generated files: a diff it produces at the commit under test is a stale generated file, a major finding (kind bug) with the diff as evidence; never commit it.` : ''
 // a solo block always stops: RO_TESTS up to its soft-block rule, which solo has no step for
-const SOLO_TESTS = `${RO_TESTS.split(' Blocked only on')[0]} In a solo run any block stops the solo run with its questions; the user's answer comes back on a re-run.`
+const SOLO_TESTS = `${RO_TESTS.split(' Blocked only on')[0]} In a solo run any block stops the solo run with its questions; the user's answer goes through full Hydra (drop solo) with stage "wholeBranch", or by hand, since a solo re-run on a branch with fix commits stops at its build.`
 const PROBE_ROW = { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: PICKED.at(-1) }, name: { type: 'string' }, status: { enum: ['ran', 'n/a'] }, command: { type: 'string', description: 'the exact command you ran; empty only for n/a' }, result: { type: 'string', description: 'its exit code first, then the output lines that decide it; empty only for n/a' }, reason: { type: 'string', description: 'n/a only: one line why the probe cannot apply' } }, required: ['n', 'name', 'status', 'command', 'result', 'reason'] }
 const INVENTORY = { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, source: { type: 'string', description: 'the brief clause or decision, and its part' }, where: { type: 'string', description: 'path:line that implements it; empty if missing' }, command: { type: 'string' }, result: { type: 'string' }, seamRan: { type: 'string', description: 'doc items: did the probe-8 seam run, and its result; else "n/a"' } }, required: ['item', 'source', 'where', 'command', 'result', 'seamRan'] } }
 const COUNTS = { type: 'object', properties: { blocking: { type: 'integer' }, minor: { type: 'integer' } }, required: ['blocking', 'minor'] }
@@ -1241,14 +1241,19 @@ const SOLO_PROBED = { type: 'object', properties: { sha: HEAD, gate: GATE_OUT, p
 const SOLO_RECHECKED = { type: 'object', properties: { sha: HEAD, gate: GATE_OUT, verified: RECHECK.properties.verified, findings: { type: 'array', items: FINDING }, counts: COUNTS }, required: ['sha', 'gate', 'verified', 'findings', 'counts'] }
 const SEAM_ROW = { type: 'object', properties: { producer: { type: 'string' }, consumer: { type: 'string' }, command: { type: 'string' }, result: { type: 'string' } }, required: ['producer', 'consumer', 'command', 'result'] }
 const SOLO_FINAL = { type: 'object', properties: { verdict: VERDICT.properties.verdict, sections: VERDICT.properties.sections, sha: HEAD, gate: GATE_OUT, inventory: INVENTORY, seams: { type: 'array', items: SEAM_ROW }, findings: { type: 'array', items: FINDING }, counts: COUNTS }, required: ['verdict', 'sections', 'sha', 'gate', 'inventory', 'seams', 'findings', 'counts'] }
-// a field says something only when it is not empty and not a placeholder word; an n/a reason needs a few words
-const real = s => !!s?.trim() && !UNRUN.test(s)
-const answered = p => p.status === 'ran' ? real(p.command) && real(p.result) : p.status === 'n/a' && !MUST_RUN.includes(p.n) && real(p.reason) && p.reason.trim().length >= 12
+// a placeholder is a whole field with no word in it or only a stock word ("none", "n/a", "see above"); "none found, exit 1" is an answer
+const PLACEHOLDER = /^\W*((none|n\/?a|skip(ped)?|not run|(see |same as |as )?above|ditto|tbd|todo)\W*)?$/i
+const real = s => typeof s === 'string' && !PLACEHOLDER.test(s)
+// why a probe row is no answer, else ''; an n/a reason needs a few words
+const rowGap = p => p.status === 'ran' ? !real(p.command) ? 'placeholder command' : !real(p.result) ? 'placeholder result' : ''
+  : p.status !== 'n/a' ? `status ${JSON.stringify(p.status)}` : MUST_RUN.includes(p.n) ? 'must-run probe answered n/a' : !real(p.reason) ? 'placeholder reason' : p.reason.trim().length < 12 ? 'reason under 12 characters' : ''
 const countGap = r => { const b = r.findings.filter(blocking).length, m = r.findings.length - b; return r.counts?.blocking === b && r.counts?.minor === m ? '' : `counts ${JSON.stringify(r.counts)} do not match the findings (${b} blocking, ${m} minor)` }
+const inventoryGap = r => !r.inventory?.length ? 'inventory is empty' : r.inventory.map((x, i) => (k => k && `inventory row ${i + 1}: placeholder ${k}`)(['item', 'source', 'command', 'result'].find(k => !real(x[k])))).filter(Boolean).join('; ')
+const finalGap = r => [inventoryGap(r), countGap(r)].filter(Boolean).join('; ')
 const probeGap = r => {
   const rows = Array.isArray(r.probes) ? r.probes : []
-  const gaps = uniq([...[...PROBE_LIST.keys()].map(i => i + 1), ...PICKED].filter(n => !rows.some(p => p.n === n)).concat(rows.filter(p => !answered(p)).map(p => p.n))).sort((a, b) => a - b)
-  return [gaps.length && `probe(s) ${gaps.join(', ')} have neither a command with its result nor n/a with a reason (never n/a for ${MUST_RUN.join(', ')})`, !r.inventory?.length && 'probe 13 ran but inventory is empty', countGap(r)].filter(Boolean).join('; ')
+  const missing = [...[...PROBE_LIST.keys()].map(i => i + 1), ...PICKED].filter(n => !rows.some(p => p.n === n)).map(n => `probe ${n}: missing`)
+  return [...rows.map(p => (why => why && `probe ${p.n}: ${why}`)(rowGap(p))), ...missing, finalGap(r)].filter(Boolean).join('; ')
 }
 // a minor is fixed only with a reproducer: evidence that is not "none" or another word for not run
 const fixable = f => blocking(f) || real(f.evidence)
@@ -1439,7 +1444,7 @@ ${briefs}
 ${DECISIONS}
 ${SEV}
 verdict = pass only with the gate green and no blocking finding; sha = the commit you validated. Each finding carries its reproducer in evidence; counts = blocking and minor findings. Ids: F-1, F-2, ...`,
-      { label: 'solo final', phase: 'Whole-branch', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: SOLO_FINAL, gated: true, checks: tipChecks.checks.length, invalid: countGap }), tipChecks)
+      { label: 'solo final', phase: 'Whole-branch', agentType: TYPE.validator, model: 'opus', effort: 'high', schema: SOLO_FINAL, gated: true, checks: tipChecks.checks.length, invalid: finalGap }), tipChecks)
     if (!fin) repo.escalations.push(`final pass: ${died('the final validator', 'solo final')}`)
     else if (!same(fin.sha, tip)) repo.escalations.push(`final pass saw ${fin.sha}, the head is ${tip}`)
     else {
