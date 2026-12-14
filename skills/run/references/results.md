@@ -87,16 +87,19 @@ questions, dropped, workstreams, repos, drift, crossRepo, otherDocs}`: no `cycle
 - per part (`workstreams[]`): `{id, branch, sha, range, merged, status, probes,
   inventory, counts, open, findings, notes, escalations}`. `branch` is the feature
   branch and `sha` the part's own commit, `range` its `<from>..<sha>`. `status` is
-  `built` (no valid probe: its `escalations` say why) or `probed`. `probes` is the
-  table `[{n, name, status: ran|n/a, command, result, reason}]`, `inventory` the
+  `not built` (the run stopped at the build: `sha` and `range` empty), `built` (no
+  valid probe: its `escalations` say why) or `probed`. `probes` is the table
+  `[{n, name, status: ran|n/a, command, result, reason}]`, `inventory` the
   probe-13 table `[{item, source, where, command, result, seamRan}]`, `counts`
   `{blocking, minor}` as the probe reported them. `notes` names the `n/a` probes.
   Ledger stages: `probe`, `recheck r<n>`.
-- the one repo (`repos[0]`): `{repo, featureBranch, sha, finalSha, verdict: pass|fail,
+- the one repo (`repos[0]`): `{repo, featureBranch, sha, finalSha, verdict: pass|fail|skipped,
   sections, tests, seams, inventory, counts, fixRounds, open, findings, questions,
   notes, escalations, flaky}`. `sha` is the head the run ended on; `seams` the final
   pass's `[{producer, consumer, command, result}]`, `inventory` its probe-13 table
-  across parts, `open` and `findings` (stage `final`) its findings.
+  across parts, `open` and `findings` (stage `final`) its findings, also those of a
+  final pass discarded as invalid 3 times (its escalation says so). `skipped`: every
+  part dropped, no agent ran; `sections` says so.
 
 ## Acting on them
 
