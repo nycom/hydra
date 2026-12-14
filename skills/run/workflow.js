@@ -1056,9 +1056,11 @@ async function runRepo(r, mine) {
   // a lite one had no reviewer in its cycles, so it keeps the integrated review
   const solo = merged.length === 1 && same(merged[0].preMergeSha, merged[0].baseAtMerge) && !byId[merged[0].id].lite
   const since = SINCE[r.repo] // a scoped fix-up re-run: the integrated review ran on an earlier pass
-  // since is the full stage's own passed or reviewed sha, or that stage never passed: no later full pass is known, so only a docs-only delta may be scoped
-  const cfRepo = Object.entries(CF.repos || {}).find(([k]) => norm(k) === r.repo)?.[1]
-  const docsOnly = since && (!cfRepo?.passed || same(since, cfRepo.passed.sha) || same(since, cfRepo.passed.reviewedSha))
+  // since is a sha of the full stage's own pass (reviewed, validated or final), or that stage never passed: no later full pass is known,
+  // so only a docs-only delta may be scoped. It is listed from the pass's latest head, so the pass's own fix rounds never count against it.
+  const cfPass = Object.entries(CF.repos || {}).find(([k]) => norm(k) === r.repo)?.[1]?.passed
+  const docsOnly = since && (!cfPass || [cfPass.reviewedSha, cfPass.sha, cfPass.finalSha].some(x => same(since, x)))
+  const docsFrom = cfPass ? cfPass.finalSha || cfPass.sha : since
   // the merged tip re-runs the checks of every merged workstream (a dropped one already merged stays on the branch), each command once
   const onTip = merged.map(w => byId[w.id])
   const tip = { checks: [...new Set(onTip.flatMap(w => w.checks || []))], knownRedChecks: [...new Set(onTip.flatMap(w => w.knownRedChecks || []))] }
@@ -1082,7 +1084,7 @@ headSha = the ${O}/${r.featureBranch} commit you reviewed. Ids: W-F1, W-F2, ...`
       { label: `${n} review`, phase: 'Whole-branch', agentType: TYPE.reviewer, model: A.wbReviewModel || top(r.ws.map(w => w.reviewModel)), schema: SEAMS }),
     async () => judged(await step(
       `Independent whole-branch validation of ${r.repo}, feature branch ${r.featureBranch} vs ${O}/${r.base}. Trust nothing; re-derive everything yourself. ${REFUTE}
-${since ? `Scoped fix-up re-run: earlier passes checked this branch up to ${since}. First git merge-base --is-ancestor ${since} ${O}/${r.featureBranch}; if that fails, judge the whole branch and file a critical (where "fixupFrom"). Otherwise judge sections 3 and 4 on the delta ${since}..${O}/${r.featureBranch} and what it touches only; sections 1, 2 and 5 run in full.${docsOnly ? ` List git diff --name-only ${since}..${O}/${r.featureBranch}. No pass with an integrated review is known since ${since}, so only a docs-only fix-up may be scoped: file a critical (where "fixupFrom") if that delta touches anything but docs (*.md, docs/**, README*, CHANGELOG*), naming the files.` : ''}\n` : ''}${ACC_RUN(`the head of ${O}/${r.featureBranch}`)}${RO(r.repo, 'wb-val')}
+${since ? `Scoped fix-up re-run: earlier passes checked this branch up to ${since}. First git merge-base --is-ancestor ${since} ${O}/${r.featureBranch}; if that fails, judge the whole branch and file a critical (where "fixupFrom"). Otherwise judge sections 3 and 4 on the delta ${since}..${O}/${r.featureBranch} and what it touches only; sections 1, 2 and 5 run in full.${docsOnly ? ` List git diff --name-only ${docsFrom}..${O}/${r.featureBranch}. No full pass is known since ${docsFrom}, so only a docs-only fix-up may be scoped: file a critical (where "fixupFrom") if that delta touches anything but docs (*.md, docs/**, README*, CHANGELOG*; a file the code reads or ships as behaviour, such as a prompt, agent, template or skill file, is not docs), naming the files.` : ''}\n` : ''}${ACC_RUN(`the head of ${O}/${r.featureBranch}`)}${RO(r.repo, 'wb-val')}
 Sections (verdict per section):
 1. ${HYGIENE(`${O}/${r.base}..${O}/${r.featureBranch}`, r.repo)}
 2. Tests from scratch, every suite including Playwright/e2e; report gate {green, summary, command, flaky}. ${WRAPPED}:
@@ -1710,7 +1712,8 @@ return {
       const settled = rr?.verdict === 'pass' ? rr.findings : [] // a handed finding leaves only once its pass passed: a failed one promoted nothing
       return [w.id, { handed: (w.handed || []).filter(f => !settled.some(e => e.id === `${w.id}:${f.id}` && STATUS.includes(e.status) && e.status !== 'carried')), open: w.open || [], findings: w.findings || [], ...(applied[w.id]?.length && { sharedEdits: applied[w.id] }) }]
     })),
-    repos: Object.fromEntries(repoResults.map(r => [r.repo, { shared: sharedFound[r.repo] || [], passed: r.verdict === 'pass' ? r : null }])),
+    // a passed pass carries the finalSha its docs promote left: a docs-only fixupFrom lists its delta from there
+    repos: Object.fromEntries(repoResults.map(r => [r.repo, { shared: sharedFound[r.repo] || [], passed: r.verdict === 'pass' ? { ...r, finalSha: (d => (d?.verdict === 'pass' && d.sha) || r.sha)(docsOf(r.repo)) } : null }])),
   } }),
   otherDocs: DOCS.filter(d => !repoMap[d.repo]).map(d => ({ repo: d.repo, featureBranch: d.featureBranch, docs: (x => x && { ...x, notes: [...x.notes, ...(leftovers[d.repo] || [])] })(docsOut(docsOf(d.repo))), findings: asLedger('docs', docsOf(d.repo)?.findings), flaky: flakyOf(d.repo) })),
 }

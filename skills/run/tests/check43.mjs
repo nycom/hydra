@@ -122,6 +122,26 @@ await t('fixupFrom: from the passed sha of the full-stage pass, or with none, th
   }
   const { all } = await go({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }, {})
   assert(!/anything but docs/.test(all['one validate'][0]), 'a later pass\'s reviewedSha needs no docs-only check') })
+await t('fixupFrom after a full pass with a fix round: the docs-only check lists the delta from the pass\'s latest head, never its pre-fix review head', async () => {
+  // the full stage: the whole-branch validator files a major, fix round 1 moves the head, the recheck passes, the fix is promoted
+  const wbMajor = { 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1')] }), 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }) }
+  const two = [ws('a', { model: 'opus' }), ws('b', { model: 'opus' })] // two merges: the integrated review runs
+  const full = await go({ workstreams: two }, wbMajor)
+  const passed = full.r.carryForward.repos['/r/one'].passed
+  assert(passed && passed.reviewedSha && passed.sha && passed.reviewedSha !== passed.sha, 'the fix round moved the head past the review: ' + JSON.stringify(passed && [passed.reviewedSha, passed.sha]))
+  assert.equal(passed.finalSha, SHA(900), 'the carried pass holds the finalSha the docs promote left')
+  for (const since of [passed.reviewedSha, passed.sha, passed.finalSha]) {
+    const { all } = await go({ stage: 'wholeBranch', carryForward: full.r.carryForward, fixupFrom: { '/r/one': since }, workstreams: two }, {})
+    const p = all['one validate'][0]
+    assert(p.includes(`git diff --name-only ${SHA(900)}..origin/f`) && /anything but docs/.test(p), `${since}: ` + p.slice(0, 1200))
+  }
+  // a carried repo key with a trailing slash still finds its pass
+  const slash = { ...full.r.carryForward, repos: { '/r/one/': full.r.carryForward.repos['/r/one'] } }
+  const { all } = await go({ stage: 'wholeBranch', carryForward: slash, fixupFrom: { '/r/one': passed.reviewedSha }, workstreams: two }, {})
+  assert(all['one validate'][0].includes(`git diff --name-only ${SHA(900)}..origin/f`)) })
+await t('the docs-only check names its glob, and code-read markdown is not docs', async () => {
+  const { all } = await go({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': P }, workstreams: [ws('a')] }, {})
+  assert(all['one validate'][0].includes('anything but docs (*.md, docs/**, README*, CHANGELOG*; a file the code reads or ships as behaviour, such as a prompt, agent, template or skill file, is not docs)'), all['one validate'][0]) })
 await t('a pass whose integrated review ran returns the sha it covered; a skipped one returns none', async () => {
   const full = await go({ stage: 'wholeBranch', workstreams: [ws('a')] }, {})
   assert(/^[0-9a-f]{40}$/.test(full.r.repos[0].reviewedSha), JSON.stringify(full.r.repos[0].reviewedSha))

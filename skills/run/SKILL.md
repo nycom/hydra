@@ -188,7 +188,7 @@ Local-only runs read `<skill dir>/references/local-only.md` before this section.
 
 ## 3. Run the workflow
 
-**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run (seen once: a sleeping Mac).
+**Long runs on a laptop:** request keep-awake (or run `caffeinate`) and tell the user the lid must stay open. A sleeping machine expires every agent's prompt cache and stalls the run.
 
 **Stale-task sweep:** right before the Workflow call, `CronCreate` with
 `*/30 * * * *` and prompt `python3 <skill dir>/stale_sweep.py`.
@@ -203,7 +203,7 @@ Workflow({
   scriptPath: "<run dir>/workflow.js",
   args: {
     skillDir: "<skill dir>",  // absolute; needed for smoke or checks
-    // cycles: omit for the default 1; a named count is a floor; null = converge
+    // cycles: omit for the default 1; null = converge
     maxCycles: 4,             // optional hard cap; default cycles+2
     tokenBudget: 3000000,     // optional; output tokens this run may spend
     tokenReserve: 600000,     // optional; default 600000
@@ -293,7 +293,7 @@ The workflow returns:
   then one per drift item and the drift-audit question (see `drift` in `<skill dir>/references/results.md`)
 - the other fields, per workstream and per repo: `<skill dir>/references/results.md`
 
-Save each result to `<run dir>/result-<n>.json`; read fields with `jq`, not the whole result.
+Save each result to `<run dir>/result-<n>.json`; read fields with `jq`, never all of it.
 
 **Default path** (every workstream `merged: true`, every repo verdict `pass`, no
 `escalations`, nothing `handed`, nothing `dropped`, empty `stoppedBy` and `questions`, `drift` `pass` or `skipped`, `crossRepo.verdict` `pass` or `null`, no critical or major `open` or in `crossRepo`): the
@@ -329,9 +329,9 @@ says NOT merged; unpromoted side branches). Then:
   validated and docs-synced:** re-run the workflow with `stage: "wholeBranch"`
   (same args; keep every repo of a run of two or more repos, so the contract check runs;
   `carryForward` = the last full-stage result's `carryForward`, so the docs step keeps the merges'
-  shared edits as limits). Once a full pass ran since the last code fix-up,
-  `fixupFrom: {<repo>: <its reviewedSha>}` scopes a re-run to the delta (no integrated
-  review); the first re-run after any code fix-up is always full. After an
+  shared edits as limits). `fixupFrom: {<repo>: <sha>}` scopes a re-run to the delta
+  (no integrated review): after a docs-only fix-up, the last pass's `finalSha`; after
+  a full `wholeBranch` re-run, its `reviewedSha`. The first re-run after any code fix-up is always full. After an
   unpromoted failure, the fix-up implementer continues from the side branch the
   `escalations` name (`<featureBranch>--wbfix<n>` or `<featureBranch>--docs`) and
   pushes to the feature branch before that re-run; afterwards delete the stale
