@@ -2,7 +2,7 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
-## Unreleased
+## 0.4.27 (2026-12-14)
 
 - New `solo: true` arg (default `false`): one opus author builds every part on the feature branch, one commit each in `after` order; one opus validator per part answers a fixed list of 13 probes plus 2 of its own, each `ran` with its command or `n/a` with a reason (a result with a probe that has neither is redone like a dead one); one fix round for every blocker and every minor with a reproducer, each fix with a test red before it, then fresh rechecks of those parts (reproducers and the fixes' siblings), at most one more round; one final whole-branch pass (gate, hygiene, the inventory probe across parts, cross-part seams). The result adds `solo: true` and per-part probe tables (`references/args-and-sizing.md`, "Solo").
 - Refused with one line, in `workflow.js` and so in `check-args.mjs`: a non-boolean `solo`, and solo with more than 6 parts, parts in 2+ repos (a run of 2+ repos always carries the cross-repo contract check) or `stage`.
@@ -13,6 +13,8 @@ What each version changed, newest first. A line describes the version it stands 
 - Solo also refuses `humanCheck`, `humanChecks`, `docsRepos`, `carryForward`, `resume`, `repos[].reviewSharedEdits: true` and `repos[].commitPrefix`. `references/results.md` documents the solo result fields; `references/args-and-sizing.md` how to go on after a solo `fail`.
 - A placeholder is a whole field (`none`, `n/a`, `skipped`, `see above`, `-`), never a leading word: "none found, exit 1" and "N/A: the part parses no values at all" are answers. The redo names the rule each row broke. Inventory rows (probe and final pass) need a real item, source, command and result, and the final pass needs an inventory. An infra fault in solo says to re-run the same solo args; a blocked solo fixer's answer goes through full Hydra `stage: "wholeBranch"` or by hand.
 - `cost.mjs` buckets solo agents: probes and rechecks as validate, the solo fixer as fix (health probes with their step; part ids may hold spaces). New test check42.
+- A solo recheck's unasked-change rule lists every finding sent to the fixer in its delta, with part and `where`, not only its own part's: with two parts fixed in one round, each recheck took the other part's fix hunks for unasked changes. It still verifies only its own part's findings.
+- A `ran` probe row whose command starts with `none`, `n/a`, `na`, `not applicable`, `skipped` or `not run` (any case) is invalid and redone, the redo naming the rule; before, `{ran, "not applicable", "no tests changed"}` passed, even on must-run probes 11-13. Results and reasons keep the whole-field rule.
 - Without `solo`, the prompts, labels, phases, agent types, models, efforts and schemas are unchanged. New test check41; check28's pin of the agent-call sites gains the five solo sites.
 
 ## 0.4.26 (2026-12-05)
