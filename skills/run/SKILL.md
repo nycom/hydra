@@ -64,8 +64,8 @@ or major finding left**: nothing blocking in the latest review *and* nothing
 blocking left by the last validation. A converged review ends the loop early,
 named count or not — re-reviewing unchanged code is waste. A named count is a
 floor, not permission to merge dirty work: past it the workflow keeps cycling
-while a critical **or major** is open and flags `extended`. Hard cap: N+2, or 4
-by default; `maxCycles` overrides it.
+while a critical **or major** is open and flags `extended`. Hard cap: N+2 (3 by
+default), or 4 for `null`; `maxCycles` overrides it.
 
 **Global rules the workflow enforces and you must too:** no AI attribution
 anywhere (no Co-Authored-By, no generated-with footers, no Claude mention, no
@@ -203,8 +203,8 @@ Workflow({
   scriptPath: "<run dir>/workflow.js",
   args: {
     skillDir: "<skill dir>",  // absolute; needed for smoke or checks
-    cycles: 2,                // or null = converge; a named count is a floor
-    maxCycles: 4,             // optional hard cap; default cycles+2, or 4
+    // cycles: omit for the default 1; a named count is a floor; null = converge
+    maxCycles: 4,             // optional hard cap; default cycles+2
     tokenBudget: 3000000,     // optional; output tokens this run may spend
     tokenReserve: 600000,     // optional; default 600000
     agentTypes: { implementer: "hydra:implementer", reviewer: "hydra:reviewer", validator: "hydra:validator" }, // only the roles not on their bare name; none: leave it out
@@ -329,9 +329,9 @@ says NOT merged; unpromoted side branches). Then:
   validated and docs-synced:** re-run the workflow with `stage: "wholeBranch"`
   (same args; keep every repo of a run of two or more repos, so the contract check runs;
   `carryForward` = the last full-stage result's `carryForward`, so the docs step keeps the merges'
-  shared edits as limits). A later re-run, or one after a docs-only fix-up, may pass
-  `fixupFrom: {<repo>: <its last passed finalSha>}` (delta only, no integrated review);
-  never on the first `wholeBranch` re-run after a code fix-up. After an
+  shared edits as limits). Once a full pass ran since the last code fix-up,
+  `fixupFrom: {<repo>: <its reviewedSha>}` scopes a re-run to the delta (no integrated
+  review); the first re-run after any code fix-up is always full. After an
   unpromoted failure, the fix-up implementer continues from the side branch the
   `escalations` name (`<featureBranch>--wbfix<n>` or `<featureBranch>--docs`) and
   pushes to the feature branch before that re-run; afterwards delete the stale

@@ -28,7 +28,7 @@ reads those same files.
   asked to fix; two such cycles in a row, or one while an optional question of that
   workstream is still open, stop it NOT merged with a heuristic churn question (change the
   brief, the default; more cycles; drop it). A resume counts again
-- per repo: `{repo, featureBranch, sha, verdict, sections, seams, tests, fixRounds,
+- per repo: `{repo, featureBranch, sha, verdict, sections, seams, reviewedSha, tests, fixRounds,
   open, questions, notes, escalations, findings, docs, finalSha, flaky, churn}`; `churn` =
   `[{round, files}]`, one entry per whole-branch round that brought a new regression-kind
   blocker in a file that round's fixer was asked to fix; two consecutive such rounds stop
@@ -47,7 +47,9 @@ reads those same files.
   `flaky` = the run-wide flaky registry for that repo; `seams` = the
   whole-branch reviewer's seam inventory, one line per place a workstream's
   changed signature, field, config key, default, enum value or error shape is
-  used by another workstream; `docs` =
+  used by another workstream; `reviewedSha` = the feature-branch commit the
+  integrated review covered, `''` when it was skipped (a lone reviewed workstream on its
+  untouched base, or a scoped `fixupFrom` re-run): the sha a later `fixupFrom` names; `docs` =
   `{sha, files, prBody, ok, tests, notes, verdict, findings, fixRounds}` (`sha` = the
   docs commit on `<featureBranch>--docs`, the fix round's when it pushed one; it
   becomes `finalSha` only when validated and promoted). A promoted docs pass also settles the

@@ -66,7 +66,14 @@ await t('cycles default 1: a validated fix merges without a c2 review', async ()
   assert(has(order, 'a fix c1') && has(order, 'a validate c1'), 'the fix is still rechecked: ' + order)
   assert(!has(order, 'a review c2'), 'no re-review after a validated fix: ' + order)
   assert.equal(r.cycles, 1)
-  assert.equal(r.maxCycles, 4, 'the default cap stays 4')
+  assert.equal(r.workstreams[0].merged, true) })
+await t('the default cap matches an explicit cycles 1, so a resume that passes the reported cycles keeps it', async () => {
+  const d = await go({ workstreams: [ws('a', { model: 'opus' })] }, fixed), one = await go({ cycles: 1, workstreams: [ws('a', { model: 'opus' })] }, fixed)
+  assert.deepEqual([d.r.cycles, d.r.maxCycles], [one.r.cycles, one.r.maxCycles])
+  assert.equal((await go({ cycles: null, workstreams: [ws('a', { model: 'opus' })] }, fixed)).r.maxCycles, 4, 'converge keeps 4') })
+await t('default cycles on a lite workstream: a blocker its validator files still gets a fix and a recheck', async () => {
+  const { r, order } = await go({ workstreams: [ws('a')] }, { 'a validate c1': (p, k) => k === 1 ? { open: [F('v1-F1')] } : { verified: ['v1-F1'] } })
+  assert.deepEqual(order.filter(L => L.startsWith('a ')), ['a implement', 'a validate c1', 'a fix c1', 'a validate c1', 'a merge'])
   assert.equal(r.workstreams[0].merged, true) })
 await t('cycles default 1: a blocker the recheck leaves open still gets another fix and recheck', async () => {
   const { r, order } = await go({ workstreams: [ws('a', { model: 'opus' })] }, { 'a review c1': () => ({ findings: [F('c1-F1')] }), 'a validate c1': (p, k) => k === 1 ? { open: [F('c1-F1')] } : {}, 'a validate c2': () => ({ verified: ['c1-F1'] }) })
@@ -83,6 +90,13 @@ await t('lite defaults to true on a sonnet workstream: no reviewer, the opus val
   const { all, order } = await go({ workstreams: [ws('a')] }, {})
   assert(!order.some(L => / review c\d/.test(L)), order.join(', '))
   assert(all['a validate c1'][0].includes('Lite workstream'), 'the validator knows it is the only check') })
+await t('a lone lite workstream on its untouched base still gets the integrated review; so does each repo of two such', async () => {
+  const one = await go({ workstreams: [ws('a')] }, {})
+  assert(has(one.order, 'one review'), one.order.join(', '))
+  const two = await go({ workstreams: [ws('a'), ws('b', { repo: '/r/two' })] }, {})
+  assert(has(two.order, 'one review') && has(two.order, 'two review'), two.order.join(', '))
+  const opus = await go({ workstreams: [ws('a', { model: 'opus' })] }, {})
+  assert(!has(opus.order, 'one review'), 'a reviewed lone workstream still skips it: ' + opus.order) })
 await t('lite: false keeps the reviews on sonnet; opus is unchanged', async () => {
   for (const w of [ws('a', { lite: false }), ws('a', { model: 'opus' })]) {
     const { order } = await go({ workstreams: [w] }, {})
@@ -90,35 +104,59 @@ await t('lite: false keeps the reviews on sonnet; opus is unchanged', async () =
   } })
 
 // ---- fixupFrom: a scoped whole-branch re-run ----
-const H = SHA(777)
+const H = SHA(777), P = SHA(778)
+const CF = (passed = { verdict: 'pass', sha: P, open: [], findings: [], questions: [], notes: [], escalations: [], churn: [] }) => ({ call: 1, workstreams: {}, repos: { '/r/one': { shared: [], passed } } })
 await t('fixupFrom: refused outside stage wholeBranch, with a bad sha or an unknown repo', async () => {
-  assert.match(await argErr({ fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }), /fixupFrom.*wholeBranch/)
-  assert.match(await argErr({ stage: 'wholeBranch', fixupFrom: { '/r/one': 'xyz' }, workstreams: [ws('a')] }), /fixupFrom/)
-  assert.match(await argErr({ stage: 'wholeBranch', fixupFrom: { '/r/two': H }, workstreams: [ws('a')] }), /fixupFrom.*\/r\/two/)
-  assert.match(await argErr({ stage: 'wholeBranch', fixupFrom: H, workstreams: [ws('a')] }), /fixupFrom/)
-  assert.equal(await argErr({ stage: 'wholeBranch', fixupFrom: { '/r/one/': H }, workstreams: [ws('a')] }), '') })
+  assert.match(await argErr({ fixupFrom: { '/r/one': H }, carryForward: CF(), resume: 'r', workstreams: [ws('a')] }), /fixupFrom.*wholeBranch/)
+  assert.match(await argErr({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': 'xyz' }, workstreams: [ws('a')] }), /fixupFrom/)
+  assert.match(await argErr({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/two': H }, workstreams: [ws('a')] }), /fixupFrom.*\/r\/two/)
+  assert.match(await argErr({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: H, workstreams: [ws('a')] }), /fixupFrom/)
+  assert.match(await argErr({ stage: 'wholeBranch', fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }), /fixupFrom.*carryForward/)
+  assert.equal(await argErr({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one/': H }, workstreams: [ws('a')] }), '') })
+await t('fixupFrom: from the passed sha of the full-stage pass, or with none, the scoped validator fails a delta that is not docs-only', async () => {
+  const DOCS_ONLY = /git diff --name-only .*\.\.origin\/f[^]*critical[^]*"fixupFrom"[^]*anything but docs/
+  const fixedUp = CF({ ...CF().repos['/r/one'].passed, reviewedSha: H }) // the full stage's review saw H, its fix rounds moved the head to P
+  for (const [cf, sha] of [[CF(), P], [CF(null), H], [fixedUp, H]]) {
+    const { all } = await go({ stage: 'wholeBranch', carryForward: cf, fixupFrom: { '/r/one': sha }, workstreams: [ws('a')] }, {})
+    assert(DOCS_ONLY.test(all['one validate'][0]), all['one validate'][0].slice(0, 900))
+  }
+  const { all } = await go({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }, {})
+  assert(!/anything but docs/.test(all['one validate'][0]), 'a later pass\'s reviewedSha needs no docs-only check') })
+await t('a pass whose integrated review ran returns the sha it covered; a skipped one returns none', async () => {
+  const full = await go({ stage: 'wholeBranch', workstreams: [ws('a')] }, {})
+  assert(/^[0-9a-f]{40}$/.test(full.r.repos[0].reviewedSha), JSON.stringify(full.r.repos[0].reviewedSha))
+  const scoped = await go({ stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }, {})
+  assert.equal(scoped.r.repos[0].reviewedSha, '') })
 await t('fixupFrom: the scoped repo skips the integrated review and validates only the delta; an unlisted repo runs full', async () => {
-  const { r, all, order } = await go({ stage: 'wholeBranch', decisionLog: '/t/d.md', fixupFrom: { '/r/one': H }, workstreams: [ws('a'), ws('b', { repo: '/r/two' })] }, {})
+  const { r, all, order } = await go({ stage: 'wholeBranch', decisionLog: '/t/d.md', carryForward: CF(), fixupFrom: { '/r/one': H }, workstreams: [ws('a'), ws('b', { repo: '/r/two' })] }, {})
   assert(!has(order, 'one review') && has(order, 'two review'), order.join(', '))
   assert(all['one validate'][0].includes(`${H}..origin/f`) && !all['two validate'][0].includes(H), 'the validator judges the delta')
   assert(all['one validate'][0].includes('merge-base --is-ancestor'), 'a sha off the branch falls back to the whole branch')
-  for (const L of ['contracts', 'drift', 'one docs']) assert(all[L][0].includes(`${H}..origin/f`), `${L} is told the scope`)
+  assert(all['one validate'][0].includes('sections 1, 2 and 5 run in full'), 'gate, hygiene and smoke stay full')
+  for (const L of ['contracts', 'drift', 'one docs']) {
+    assert(all[L][0].includes(`${H}..origin/f`), `${L} is told the scope`)
+    assert(!all[L][0].includes('undefined') && !/\/r\/two up to/.test(all[L][0]), `${L}: the note lists only the scoped repo`)
+  }
+  assert(all.contracts[0].includes('check every wire contract a delta touches, and read both sides of it in full at the pinned heads'), all.contracts[0])
+  assert(/read [^.]* in full/.test(all.drift[0].split('Scoped fix-up re-run')[1] || ''), 'the drift audit scopes its hunt, not its reading')
   assert(r.repos.every(x => x.verdict === 'pass'), JSON.stringify(r.repos.map(x => x.verdict)))
   assert(/skipped: scoped fix-up re-run/.test(r.repos.find(x => x.repo === '/r/one').seams)) })
-await t('fixupFrom: check-args passes it with a warning that the first re-run after a code fix-up stays full', async () => {
+await t('fixupFrom: check-args passes it with a warning that the first re-run after any code fix-up is always full', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'check43-'))
   try {
     const f = join(dir, 'a.json')
-    writeFileSync(f, JSON.stringify({ skillDir: '/s', stage: 'wholeBranch', fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }))
+    writeFileSync(f, JSON.stringify({ skillDir: '/s', stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }))
     const res = spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' })
     assert.equal(res.status, 0, res.stdout + res.stderr)
-    assert(/WARN fixupFrom/.test(res.stdout + res.stderr) && /first .*re-run after a code fix-up/.test(res.stdout + res.stderr), res.stdout + res.stderr)
+    assert(/WARN fixupFrom/.test(res.stdout + res.stderr) && /first re-run after any code fix-up is always full/.test(res.stdout + res.stderr), res.stdout + res.stderr)
     writeFileSync(f, JSON.stringify({ skillDir: '/s', stage: 'wholeBranch', workstreams: [ws('a')] }))
     assert(!/WARN/.test(spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' }).stdout))
   } finally { rmSync(dir, { recursive: true, force: true }) } })
 await t('fixupFrom: documented with its rule', async () => {
   assert(/fixupFrom/.test(core) && /fixupFrom/.test(refs['args-and-sizing.md']))
-  assert(/first `?wholeBranch`? re-run after a code fix-up/.test(core), 'SKILL.md states when it is barred') })
+  assert(/first re-run after any code fix-up is always full/.test(core), 'SKILL.md states when it is barred')
+  assert(/reviewedSha/.test(core) && /reviewedSha/.test(refs['results.md']))
+  assert(!/cycles: 2,/.test(core) && /omit[^\n]*default 1/.test(core), 'the call template omits cycles for the default') })
 
 // ---- agent and coordinator text ----
 const agentsDir = new URL('../../../agents/', import.meta.url)

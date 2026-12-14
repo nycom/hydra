@@ -118,7 +118,7 @@ for (const [i, a] of W.entries())
     }
 
 const CYCLES = A.cycles === undefined ? 1 : A.cycles // default 1: no re-review after a validated fix; null = converge
-const CAP = A.maxCycles ?? (A.cycles ?? 2) + 2 // default and null -> 4; named N -> N+2 (extra cycles only while critical/major findings remain)
+const CAP = A.maxCycles ?? (CYCLES ?? 2) + 2 // null -> 4; N (default 1) -> N+2 (extra cycles only while critical/major findings remain)
 const WB_ROUNDS = A.wbRounds ?? 2 // whole-branch fix -> recheck rounds while critical/major findings remain; 0 = no fix rounds (findings returned unfixed)
 const STAGE = A.stage || 'full'
 // Shared files no workstream commits: the merge applies each workstream's sharedEdits to them in order, and regenerates the generated ones.
@@ -144,9 +144,11 @@ for (const w of W) (repoMap[w.repo] ||= { repo: w.repo, featureBranch: w.feature
 const REPOS = Object.values(repoMap)
 for (const r of REPOS)
   if (r.ws.some(w => w.featureBranch !== r.featureBranch || w.base !== r.base)) throw new Error(`${r.repo}: workstreams disagree on featureBranch/base`)
-// fixupFrom: a scoped wholeBranch re-run; each listed repo was fully checked up to its sha, so only the delta since it is judged
-// (no integrated review there). The script cannot tell the first re-run after a code fix-up, which must stay full: the coordinator's rule.
-if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <the finalSha of its last whole-branch pass that passed>}')
+// fixupFrom: a scoped wholeBranch re-run; each listed repo had a pass with an integrated review at its sha (that pass's reviewedSha),
+// so only the delta since it is judged, with no integrated review there. The first re-run after any code fix-up stays full: the script
+// cannot see a fix-up, so a sha it cannot tie to a later full pass gets a docs-only check from the validator (runRepo).
+if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <the reviewedSha of its last pass with an integrated review>}')
+if (A.fixupFrom != null && !A.carryForward) throw new Error('fixupFrom needs carryForward: the last full-stage result\'s carryForward, as on every wholeBranch re-run')
 const SINCE = Object.fromEntries(Object.entries(A.fixupFrom || {}).map(([repo, sha]) => [norm(repo), sha]))
 for (const [repo, sha] of Object.entries(SINCE)) {
   if (!repoMap[repo]) throw new Error(`fixupFrom: ${repo} has no workstream in this run`)
@@ -1002,7 +1004,7 @@ async function runRepo(r, mine) {
   const briefs = r.ws.filter(w => !gone.includes(w.id)).map(w => `## ${w.id}\n${w.brief}`).join('\n\n') + GONE(gone)
   const range = `${O}/${r.base}...${O}/${r.featureBranch}`
   const top = ms => MODELS[Math.max(...ms.map(m => MODELS.indexOf(m)))]
-  const res = { repo: r.repo, featureBranch: r.featureBranch, sha: '', verdict: 'skipped', sections: 'no workstream merged', seams: '', tests: '', fixRounds: 0, churn: [], open: [], questions: [], notes: [], escalations: [], findings: [] }
+  const res = { repo: r.repo, featureBranch: r.featureBranch, sha: '', verdict: 'skipped', sections: 'no workstream merged', seams: '', reviewedSha: '', tests: '', fixRounds: 0, churn: [], open: [], questions: [], notes: [], escalations: [], findings: [] }
   const book = res.findings
   const shared = sharedFound[r.repo] || []
   track(book, 'shared-edits', shared)
@@ -1051,8 +1053,12 @@ async function runRepo(r, mine) {
     const fixed = [...merged.flatMap(w => fixedIn(w.findings || [], `${w.id}:`)), ...fixedIn(book)]
     return `${fixed.length ? ` Fixes verified earlier in this run (a finding whose fix would reverse one: file it and name it; the fixer escalates): ${JSON.stringify(fixed)}` : ''}${ASKED(wbAsked())}${handed.length ? ` Handed findings (${handed.map(h => `${h.id} (${h.where})`).join(', ')}) are this pass's to fix in any file, pre-existing tests included, except a file a brief names by path, directory or glob as not to be edited: ${recheck ? 'the hard-clause rule stands for it' : "that one is not this pass's to edit"}. An open question about a handed finding never holds its fix. A clause that names no path, directory or glob does not bar a handed fix.${recheck ? ' For an assertion such a fix changes, the handed finding is the reason the test-integrity check asks for; its other checks still apply.' : ''}` : ''}`
   }
-  const solo = merged.length === 1 && same(merged[0].preMergeSha, merged[0].baseAtMerge)
+  // a lite one had no reviewer in its cycles, so it keeps the integrated review
+  const solo = merged.length === 1 && same(merged[0].preMergeSha, merged[0].baseAtMerge) && !byId[merged[0].id].lite
   const since = SINCE[r.repo] // a scoped fix-up re-run: the integrated review ran on an earlier pass
+  // since is the full stage's own passed or reviewed sha, or that stage never passed: no later full pass is known, so only a docs-only delta may be scoped
+  const cfRepo = Object.entries(CF.repos || {}).find(([k]) => norm(k) === r.repo)?.[1]
+  const docsOnly = since && (!cfRepo?.passed || same(since, cfRepo.passed.sha) || same(since, cfRepo.passed.reviewedSha))
   // the merged tip re-runs the checks of every merged workstream (a dropped one already merged stays on the branch), each command once
   const onTip = merged.map(w => byId[w.id])
   const tip = { checks: [...new Set(onTip.flatMap(w => w.checks || []))], knownRedChecks: [...new Set(onTip.flatMap(w => w.knownRedChecks || []))] }
@@ -1076,7 +1082,7 @@ headSha = the ${O}/${r.featureBranch} commit you reviewed. Ids: W-F1, W-F2, ...`
       { label: `${n} review`, phase: 'Whole-branch', agentType: TYPE.reviewer, model: A.wbReviewModel || top(r.ws.map(w => w.reviewModel)), schema: SEAMS }),
     async () => judged(await step(
       `Independent whole-branch validation of ${r.repo}, feature branch ${r.featureBranch} vs ${O}/${r.base}. Trust nothing; re-derive everything yourself. ${REFUTE}
-${since ? `Scoped fix-up re-run: earlier passes checked this branch up to ${since}. First git merge-base --is-ancestor ${since} ${O}/${r.featureBranch}; if that fails, judge the whole branch and file a critical (where "fixupFrom"). Otherwise judge sections 3 and 4 on the delta ${since}..${O}/${r.featureBranch} and what it touches only; sections 1, 2 and 5 run in full.\n` : ''}${ACC_RUN(`the head of ${O}/${r.featureBranch}`)}${RO(r.repo, 'wb-val')}
+${since ? `Scoped fix-up re-run: earlier passes checked this branch up to ${since}. First git merge-base --is-ancestor ${since} ${O}/${r.featureBranch}; if that fails, judge the whole branch and file a critical (where "fixupFrom"). Otherwise judge sections 3 and 4 on the delta ${since}..${O}/${r.featureBranch} and what it touches only; sections 1, 2 and 5 run in full.${docsOnly ? ` List git diff --name-only ${since}..${O}/${r.featureBranch}. No pass with an integrated review is known since ${since}, so only a docs-only fix-up may be scoped: file a critical (where "fixupFrom") if that delta touches anything but docs (*.md, docs/**, README*, CHANGELOG*), naming the files.` : ''}\n` : ''}${ACC_RUN(`the head of ${O}/${r.featureBranch}`)}${RO(r.repo, 'wb-val')}
 Sections (verdict per section):
 1. ${HYGIENE(`${O}/${r.base}..${O}/${r.featureBranch}`, r.repo)}
 2. Tests from scratch, every suite including Playwright/e2e; report gate {green, summary, command, flaky}. ${WRAPPED}:
@@ -1098,7 +1104,7 @@ sha = the ${O}/${r.featureBranch} commit you validated. Ids: V-F1, V-F2, ...; qu
   if (!solo && !since && !same(rev.headSha, val.sha)) return fail(`review saw ${rev.headSha}, validator saw ${val.sha}`)
   noteFlaky(r.repo, val)
   addQs(res.questions, val.questions)
-  Object.assign(res, { sha: val.sha, verdict: val.verdict, sections: val.sections, tests: val.tests, seams: rev.seams })
+  Object.assign(res, { sha: val.sha, verdict: val.verdict, sections: val.sections, tests: val.tests, seams: rev.seams, reviewedSha: since || solo ? '' : rev.headSha })
   checked = val.sha
   track(book, 'wb-review', rev.findings)
   track(book, 'wb-validate', [...val.findings, ...redGate(val, 'V-G')])
@@ -1522,7 +1528,10 @@ const dropped = wsResults.filter(w => w.dropped).map(w => w.id)
 const skipped = new Set(repoResults.filter(r => r.verdict === 'skipped').map(r => r.repo))
 const shipped = skipped.size < REPOS.length
 const paused = repoResults.some(r => r.verdict === 'paused' || r.verdict === 'incomplete') // contracts, docs and the drift audit wait for the user's human check, or for every planned workstream
-const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || (wsResults.some(w => w.merged && byId[w.id].repo === r.repo) ? `not read: the whole-branch pass ended early; read ${O}/${r.featureBranch}` : 'nothing merged')} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE + (Object.keys(SINCE).length ? `\nScoped fix-up re-run: earlier passes checked ${REPOS.filter(r => SINCE[r.repo]).map(r => `${r.repo} up to ${SINCE[r.repo]}`).join(', ')}; there, read and judge only the delta (${REPOS.filter(r => SINCE[r.repo]).map(r => `${SINCE[r.repo]}..${O}/${r.featureBranch}`).join(', ')}) and what it touches, in place of the whole diff.` : '')
+const PINS = repoResults.map(r => `${r.repo} @ ${r.featureBranch} = ${r.sha || (wsResults.some(w => w.merged && byId[w.id].repo === r.repo) ? `not read: the whole-branch pass ended early; read ${O}/${r.featureBranch}` : 'nothing merged')} (base ${O}/${repoMap[r.repo].base})`).join('\n') + '\n' + STALE
+// a scoped re-run narrows what is hunted, never what is read: both sides of a contract, and the code around a change, are read in full
+const SCOPED = REPOS.filter(r => SINCE[r.repo])
+const scope = what => SCOPED.length ? `\nScoped fix-up re-run: earlier passes checked ${SCOPED.map(r => `${r.repo} up to ${SINCE[r.repo]} (delta ${SINCE[r.repo]}..${O}/${r.featureBranch})`).join(', ')}. There, ${what}` : ''
 const driftWanted = !!A.decisionLog && shipped && !paused
 const driftShort = driftWanted && short('drift audit') // short last: it records a stop only when the audit would run
 const driftRan = driftWanted && !driftShort
@@ -1531,7 +1540,7 @@ let xChecked = false // the contract validator returned a verdict
 const [xOut, docs, driftOut] = await parallel([
   async () => !xWanted ? null : short('contracts') ? { verdict: 'fail', sections: 'skipped: token budget below the reserve', findings: [] } : step(
     `Cross-repo wire-contract check, run once every repo is final. Pinned heads:
-${PINS}
+${PINS}${scope('check every wire contract a delta touches, and read both sides of it in full at the pinned heads; every other repo as usual.')}
 ${RO('<repo>', 'contracts')}
 Sections (verdict per section):
 1. Every wire contract between these repos — HTTP/API payloads, events, shared schemas, vendored OpenAPI and its digest, env/config keys — field by field at the pinned SHAs: names, types, optionality, defaults, enum values, error shapes.
@@ -1561,7 +1570,7 @@ Ids: X-F1, X-F2, ...`,
       `Docs sync for ${d.repo}, branch ${d.featureBranch}. Docs must describe what SHIPPED, not what the author first wrote.
 ${NOT_FEATURE}
 This repo's branch: ${d.featureBranch} vs ${O}/${d.base}. Read the whole diff of every feature branch below vs its base, INCLUDING every review-round fix:
-${PINS}
+${PINS}${scope('update the docs for what a delta changed, and read the docs and code it touches in full at the pinned heads.')}
 Set up: worktree docs-sync, detached at ${O}/${d.featureBranch}; push to the side branch ${side}, never to ${d.featureBranch}: it fast-forwards to your commit only after a validator passes it. If ${O}/${side} already exists and contains ${O}/${d.featureBranch}, an earlier attempt of this step pushed it: continue from it; otherwise it is a leftover of an earlier run: delete it first (git push ${O} --delete ${side}).
 1. Update in ${d.repo}: README / docs / runbooks (new or changed env vars with prod-required secrets first, endpoints, contract fields, defaults flipped in review, deleted scaffolding, behaviour changed for existing clients); design/spec docs if this repo holds them (rows whose box, trigger or status moved).${minors.length ? `\nOpen minors in doc files, from this run's reviews: ${JSON.stringify(minors)}. Fix each one that still holds by changing the doc, never code, and list it in notes as "fixed minor: <id>"; leave one you disagree with.` : ''}${limits && `\n${limits} What a limit bars: leave it and say so in notes.`}
 2. ${A.localOnly ? 'Local-only run: no PR exists and gh never runs; skip this step.' : `If a PR already exists for ${d.featureBranch} (gh pr view), update its body (placement table, test plan, claims the fixes made false) with gh pr edit — never create a PR.`}
@@ -1636,7 +1645,7 @@ ${GIT(d.repo, 'docs-fix')}`,
   })),
   async () => driftRan ? step(
     `Drift audit, read-only: find every user-visible change that no decision-log line and no brief clause covers.
-${PINS}
+${PINS}${scope('audit only the user-visible changes a delta makes, and read the code, the decision log and the briefs around each in full.')}
 ${REPOS.map(r => `${r.repo}: base ${O}/${r.base}`).join('\n')}
 ${W.filter(w => !dropped.includes(w.id)).map(w => `## ${w.id}\n${w.brief}`).join('\n\n')}${GONE(dropped)}
 Read the decision log ${A.decisionLog}. For each repo, list every user-visible change in ${O}/<base>...<pinned sha> (copy, spoken or printed lines, defaults, prompts, thresholds, UI, removed hints or options). Map each one to a decision-log line or a brief clause. Return in drift only the changes with neither.

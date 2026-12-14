@@ -42,7 +42,7 @@ const extraRules = a => {
 }
 
 // what the args cannot prove, printed and never failed
-const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: never on the first wholeBranch re-run after a code fix-up (that one runs full, integrated review included); only a later re-run, or one after a docs-only fix-up'] : []
+const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: the first re-run after any code fix-up is always full (integrated review included); fixupFrom names the reviewedSha of a full pass that ran since'] : []
 
 const STOP = new Error('reached the first log call')
 const stop = () => { throw STOP }
