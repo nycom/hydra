@@ -8,7 +8,7 @@ const free = { total: null, spent: () => 0, remaining: () => Infinity }
 const green = { green: true, summary: '12 passed', command: 'npm test', flaky: [] }
 const push = { status: 'done', ok: true, tests: 't', gateTail: 'gate exit=0', sharedEdits: [], decisions: [], questions: [], notes: [] }
 const F = (id, where = 'x.py:3', kind = 'bug', severity = 'major') => ({ id, severity, kind, where, issue: `issue ${id}`, evidence: 'test t1 red' })
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
 const BASE = SHA(500), DOC = SHA(900), FIX = SHA(901)
 const go = async (args, sc = {}, budget = free) => {
   const prompts = {}, opts = {}, order = []

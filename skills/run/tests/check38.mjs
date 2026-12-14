@@ -56,7 +56,8 @@ const CF = { call: 1, workstreams: { a: { handed: [F('c1-F1')], open: [], findin
 const SCENARIOS = {
   'default': { args: { cycles: 1, workstreams: [ws('a')] }, sc: {},
     check: ls => assert(ls.includes('a implement') && ls.includes('one docs'), 'default run') },
-  'two-repos-fix-docs': { args: { cycles: 1, workstreams: [ws('a'), ws('b', { repo: '/r/two' })], repos: [{ repo: '/r/one', reviewSharedEdits: true }] },
+  'two-repos-fix-docs': { args: { cycles: 1, workstreams: [ws('a', { lite: false }), ws('b', { repo: '/r/two' })], repos: [{ repo: '/r/one', reviewSharedEdits: true }] },
+    // a: lite false, so the reviewed path stays pinned; b: the sonnet default (lite)
     // a: one death (attempt 2) and a shared edit (shared check, medium-effort merge); b: two deaths (health probe, attempt 3); two docs: a blocking finding, then the docs fix round
     sc: { ...busy, 'one recheck r1': () => ({ verified: ['V-F1'] }), 'one docs': () => ({ sha: SHA(900), files: ['README.md'] }),
       'a implement': (p, k) => k === 1 ? null : {},

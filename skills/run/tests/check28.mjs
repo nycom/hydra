@@ -32,7 +32,7 @@ const run = async agentTypes => {
     if (L.endsWith(' promote')) return { ok: true, sha: head, notes: [] }
     throw new Error('unmocked ' + L)
   }
-  const args = { skillDir: '/s', cycles: 1, workstreams: [{ id: 'a', repo: '/r/one', featureBranch: 'f', branch: 'f--a', model: 'sonnet', brief: 'b', gate: 'npm test', files: ['a/'] }], ...(agentTypes === undefined ? {} : { agentTypes }) }
+  const args = { skillDir: '/s', cycles: 1, workstreams: [{ id: 'a', repo: '/r/one', featureBranch: 'f', branch: 'f--a', model: 'sonnet', lite: false, brief: 'b', gate: 'npm test', files: ['a/'] }], ...(agentTypes === undefined ? {} : { agentTypes }) }
   const r = await Run(args, agent, parallel, () => {}, free)
   return { r, types, used: [...new Set(Object.values(types).flatMap(s => [...s]))].sort() }
 }

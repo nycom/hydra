@@ -99,7 +99,7 @@ const agent = async (p, o) => {
   if (L === 'contracts') return { verdict: 'fail', sections: 's', findings: [F('X-F1')] }
   throw new Error('unmocked ' + L)
 }
-const ws = (id, repo) => ({ id, repo, featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: 'b', gate: 'npm test' })
+const ws = (id, repo) => ({ id, repo, featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: 'b', gate: 'npm test' })
 const r = await Run({ cycles: null, wbRounds: 0, workstreams: [ws('a', '/r/one'), ws('b', '/r/two')],
   docsRepos: [{ repo: '/r/one', featureBranch: 'f' }, { repo: '/r/docs', featureBranch: 'f' }] }, agent, parallel, () => {}, { total: null, spent: () => 0, remaining: () => Infinity })
 const entry = (list, id) => (list || []).find(f => f.id === id) || {}

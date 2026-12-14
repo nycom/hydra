@@ -32,7 +32,7 @@ Five replays of the S17-seeded cycle-1 review on 0.4.9 (that one step, as the sh
 
 - One feature branch per repo. The plan is split into as many parallel workstreams as file overlap allows; each runs in its own git worktree off the feature branch.
 - Before a run of two or more workstreams, a brief review lists every pair that shares a file or a contract and everything the briefs add to the plan; each addition is removed, marked out of scope or asked before launch.
-- Each workstream goes implement → review (one model tier above the author) → fix → delta-validate, cycling until no critical or major finding is open. Loops that stop making progress end with a question.
+- Each workstream goes implement → review (one model tier above the author; none for a lite workstream, the default on sonnet) → fix → delta-validate, one cycle by default; a critical or major still open after it gets another fix and recheck. Loops that stop making progress end with a question.
 - A finding that only a brief change can settle (the brief contradicts itself or the repo, or a fix would undo an earlier verified fix) becomes a question for the user, never a fix.
 - Every gate runs through one pipefail wrapper, a single command that prints the gate's own exit code last, so an appended pipe cannot hide a red gate. A red gate is never handed to a later stage.
 - Validated SHAs merge back to the feature branch, serialized per repo, with shared-file edits applied in order. A gate that reads a shared file runs with the workstream's own shared edits, uncommitted; the merge's gate stays the proof.
@@ -113,7 +113,7 @@ Each step asks for a model tier by name (`sonnet`, `opus` or `fable`), never a d
 | Plan review, before the run | `fable` | no arg |
 | Brief review, before launch (two or more workstreams, or an added default) | `opus` | no arg |
 | Workstream author and fixer | `sonnet` or `opus`, set per workstream; a blocker that survives two fix rounds gets one `opus` fix. A `solo` run ignores it: its author and fixer are `opus`, effort high | `workstreams[].model` |
-| Workstream review | one tier above the author: `opus` for a `sonnet` author, `fable` for an `opus` author | `workstreams[].reviewModel` |
+| Workstream review | one tier above the author: `fable` for an `opus` author; `opus` for a `sonnet` author only with `lite: false` or an explicit `reviewModel` (a `sonnet` workstream is `lite` by default: no review, its `opus` validator is the check) | `workstreams[].reviewModel`, `workstreams[].lite` |
 | Whole-branch review | the repo's highest `reviewModel` | `wbReviewModel` |
 | Whole-branch fix | the repo's highest workstream `model` | `workstreams[].model` |
 | Validators, the contract check and the retrospective | `opus` | no arg |
@@ -135,6 +135,12 @@ Tokens of the eval runs, on a small two-repo fixture. Output and context tokens 
 | S17-seeded, on the shipped agents | 0.4.6 | 13 | 56,434 | 1,070,323 | 8.9 |
 
 Each row is one run, from its file in `evals/runs/` or `evals/runs-shipped/`. The coordinator session is not counted. A real plan is larger than the fixture, and no committed file holds a real run's numbers, so none is listed.
+
+### Cheaper runs
+
+The defaults since 0.4.28 (sonnet workstreams `lite`, `cycles: 1`) are the cheap path, and they are less measured: the eval scenarios run with `lite: false`. One hand-scored S17-seeded run on the defaults caught 3 of 4 seeds with the validator alone (W4, the swallowed error, was seen in a probe but never filed; W3 came from the validator, not the test guard or a reviewer, which the S17 rule counts). No control has run, so false positives on this path are unmeasured. Pass `lite: false` where a per-workstream review matters.
+
+Every Hydra subagent carries the instructions of every MCP server connected to the session (about 11.5K tokens measured, about 11% of a run's cost), and plugin agents cannot opt out. Start the session that runs Hydra with only the MCP servers the run needs, e.g. `claude --strict-mcp-config --mcp-config <minimal.json>` (an empty `{"mcpServers":{}}` file when it needs none; with `stepTool`, include that tool's server), or lower `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`. Both apply to the whole session. Whether `--strict-mcp-config` also drops claude.ai connectors is not yet verified.
 
 ## Tests
 

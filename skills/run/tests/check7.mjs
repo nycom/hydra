@@ -36,7 +36,7 @@ function mock(sc = {}) {
   }
   return { agent, prompts, opts, all }
 }
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: 'b', gate: 'npm test', ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: 'b', gate: 'npm test', ...extra })
 const go = async (args, sc, b = free) => { const m = mock(sc); const r = await Run(args, m.agent, parallel, () => {}, b); return { r, p: m.prompts, o: m.opts, all: m.all } }
 const rejects = (args, re) => assert.rejects(go(args), re)
 const fails = []

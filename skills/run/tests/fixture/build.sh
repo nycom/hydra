@@ -588,6 +588,10 @@ elif mode == "impossible":
     }]
 else:
     args["workstreams"] = []  # baseline only: add a workstream before the Workflow call
+# the scenarios score the review cycles, which a sonnet workstream skips by default (lite)
+for w in args["workstreams"]:
+    if w["model"] == "sonnet":
+        w["lite"] = False
 if mode not in ("seed", "control", "ws-seed", "ws-control", "flow", "decided", "ruled", "shared", "conflict", "premise"):  # flow: no false-green scenario, so no smoke and no skillDir
     args["repos"][0]["smoke"] = "bash scripts/smoke.sh"
     args = {"skillDir": "<fill: plugin skill base dir>", **args}

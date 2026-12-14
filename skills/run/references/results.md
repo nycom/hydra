@@ -7,6 +7,12 @@ blocks, handed findings and resume are in `<skill dir>/references/questions-and-
 
 The top level is in SKILL.md, section 4.
 
+A result runs to tens of thousands of tokens. Write each return to
+`<run dir>/result-<n>.json` (or keep the file the tool saved it to) and query it,
+e.g. `jq '.repos[] | {repo, verdict, finalSha}'`, `jq '[.workstreams[] | {id, merged, status}]'`
+or `jq '.questions'`, instead of pasting the whole result into context. The retro
+reads those same files.
+
 - `budget`: `{spent, tokenBudget, turnTotal, reserve, stoppedBy}`. `spent` is the
   output tokens this run spent since its own start; `turnTotal` is the user's
   "+Nk" target or `null`; `stoppedBy` lists what the reserve kept from starting
@@ -22,7 +28,7 @@ The top level is in SKILL.md, section 4.
   asked to fix; two such cycles in a row, or one while an optional question of that
   workstream is still open, stop it NOT merged with a heuristic churn question (change the
   brief, the default; more cycles; drop it). A resume counts again
-- per repo: `{repo, featureBranch, sha, verdict, sections, seams, tests, fixRounds,
+- per repo: `{repo, featureBranch, sha, verdict, sections, seams, reviewedSha, tests, fixRounds,
   open, questions, notes, escalations, findings, docs, finalSha, flaky, churn}`; `churn` =
   `[{round, files}]`, one entry per whole-branch round that brought a new regression-kind
   blocker in a file that round's fixer was asked to fix; two consecutive such rounds stop
@@ -41,7 +47,10 @@ The top level is in SKILL.md, section 4.
   `flaky` = the run-wide flaky registry for that repo; `seams` = the
   whole-branch reviewer's seam inventory, one line per place a workstream's
   changed signature, field, config key, default, enum value or error shape is
-  used by another workstream; `docs` =
+  used by another workstream; `reviewedSha` = the feature-branch commit the
+  integrated review covered, `''` when it was skipped (a lone reviewed workstream on its
+  untouched base, or a scoped `fixupFrom` re-run): the sha a scoped re-run after this full
+  `wholeBranch` pass names (after a docs-only fix-up it names `finalSha`); `docs` =
   `{sha, files, prBody, ok, tests, notes, verdict, findings, fixRounds}` (`sha` = the
   docs commit on `<featureBranch>--docs`, the fix round's when it pushed one; it
   becomes `finalSha` only when validated and promoted). A promoted docs pass also settles the

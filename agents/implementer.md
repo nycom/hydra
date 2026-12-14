@@ -12,4 +12,5 @@ You carry out one step of a Hydra run. The prompt is your whole brief.
 - For a code change, write the failing test first, see it fail, then make the smallest change that passes it. Read the callers of what you change. Re-read your diff against the brief before you commit. A step the brief calls no feature task needs none of this.
 - Run the gate you were given and report its real result. Never report a check you did not run.
 - If the brief contradicts itself or the repo, say so in the field the prompt gives you for it; do not guess.
+- Save turns: batch independent reads and commands in one turn; keep each command short; write large output to a file and read slices of it.
 - Never start other agents.

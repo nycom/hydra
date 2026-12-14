@@ -16,7 +16,7 @@ const red = { gate: { ...green, green: false, summary: 'test_readme red' } }
 const push = { status: 'done', ok: true, tests: 't', gateTail: 'gate exit=0', sharedEdits: [], decisions: [], questions: [], notes: [] }
 const F = (id, where = 'b/util.js:9', severity = 'major') => ({ id, severity, kind: 'bug', where, issue: `issue ${id}`, evidence: 'test t1 red' })
 const EDITS = [{ file: 'README.md', intent: 'list a/x.py under Modules' }]
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
 const go = async (args, sc = {}) => {
   const prompts = {}, all = {}, order = []
   let head = SHA(97), n = 0

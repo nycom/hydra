@@ -1,5 +1,5 @@
 // Proves a planner's emitted args run in workflow.js, and reads a plan dir's hashes, seal and review state.
-// node check-args.mjs <launch.json> | <plan dir> [--structural] | --hot   (exit 0 pass, 1 fail, 2 usage or unreadable input)
+// node check-args.mjs <launch.json> | <plan dir> [--structural] | --hot   (exit 0 pass, 1 fail, 2 usage or unreadable input; WARN lines never fail)
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -24,8 +24,9 @@ const key = r => String(r).replace(/^~\//, `${homedir()}/`).replace(/\/+$/, '')
 
 const extraRules = a => {
   const fails = []
+  // except cycles: null (converge) and carryForward, a result passed back whole (passed: null = the stage never passed)
   const walk = (v, at) => v === null ? fails.push(`null at ${at || 'the top'}: leave the key out`)
-    : typeof v === 'object' && Object.entries(v).forEach(([k, x]) => walk(x, Array.isArray(v) ? `${at}[${k}]` : at ? `${at}.${k}` : k))
+    : typeof v === 'object' && Object.entries(v).forEach(([k, x]) => !at && ['cycles', 'carryForward'].includes(k) || walk(x, Array.isArray(v) ? `${at}[${k}]` : at ? `${at}.${k}` : k))
   walk(a, '')
   const W = Array.isArray(a?.workstreams) ? a.workstreams : [], R = Array.isArray(a?.repos) ? a.repos : []
   const spellings = {}
@@ -40,6 +41,9 @@ const extraRules = a => {
   if (missing.length && missing.length < W.length) fails.push(`files set on some workstreams only: add files to ${missing.map(w => w?.id).join(', ')}`)
   return fails
 }
+
+// what the args cannot prove, printed and never failed
+const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: the first re-run after any code fix-up is always full (integrated review included); after a docs-only fix-up name the last pass finalSha, after a later full wholeBranch pass its reviewedSha'] : []
 
 const STOP = new Error('reached the first log call')
 const stop = () => { throw STOP }
@@ -89,9 +93,10 @@ const main = async () => {
   if (!target || rest.length || (flag && flag !== '--structural')) return [2, '', 'usage: node check-args.mjs <launch.json> | <plan dir> [--structural] | --hot']
   const dir = statSync(target).isDirectory()
   if (flag) return dir ? [0, JSON.stringify(hashes(target))] : [2, '', `--structural needs a plan dir: ${target}`]
-  const fails = await checkArgs(json(dir ? join(target, 'launch.json') : target))
+  const a = json(dir ? join(target, 'launch.json') : target)
+  const fails = await checkArgs(a), warn = warnings(a).map(w => `\n${w}`).join('')
   const args = fails.length ? `FAIL ${fails.join('; ').replace(/\n/g, ' ')}` : 'PASS'
-  return [fails.length ? 1 : 0, dir ? `args: ${args}\nseal: ${seal(target)}\nplan review: ${review(target)}` : fails.length ? fails.join('\n') : 'PASS']
+  return [fails.length ? 1 : 0, (dir ? `args: ${args}\nseal: ${seal(target)}\nplan review: ${review(target)}` : fails.length ? fails.join('\n') : 'PASS') + warn]
 }
 const [code, out, err] = await main().catch(e => [2, '', `check-args: ${String(e?.message ?? e).split('\n')[0]}`])
 if (out) console.log(out)

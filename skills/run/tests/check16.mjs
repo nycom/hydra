@@ -47,7 +47,7 @@ function mock(args, sc = {}) {
   }
   return { agent, prompts, opts, all, order, merges, events }
 }
-const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
+const ws = (id, extra = {}) => ({ id, repo: '/r/one', featureBranch: 'f', branch: `f--${id}`, model: 'sonnet', lite: false, brief: `brief ${id}`, gate: 'npm test', files: [`${id}/`], ...extra })
 // a run that never settles (a hold nobody releases) fails instead of hanging the suite
 const go = async (args, sc, b = free) => {
   const m = mock(args, sc)
