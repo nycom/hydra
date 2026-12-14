@@ -73,9 +73,12 @@ workflow call:
    pass, swallowed errors, duplicate rules, contract seam, boundaries, mutation,
    test integrity, drift, inventory), each `ran` with its command and result
    (exit code first) or `n/a` with a reason of a few words. The result is invalid
-   and the step redone, as for a dead agent, when a probe is missing, a command,
-   result or reason is empty or a placeholder (none, n/a, skipped), probe 11, 12
-   or 13 is `n/a`, the inventory is empty, or `counts` do not match the findings.
+   and the step redone, as for a dead agent, when a probe is missing, a whole
+   command, result or reason is empty or a placeholder (`none`, `n/a`, `skipped`,
+   `-` and the like; "none found, exit 1" is an answer), an `n/a` reason is under
+   12 characters, probe 11, 12 or 13 is `n/a`, the inventory is empty or has a
+   placeholder item, source, command or result, or `counts` do not match the
+   findings; the redo names the rule each row broke.
    The part's `notes` list its `n/a` probes. With `regen` set, a diff the recipe
    produces at the commit under test is a stale generated file: a major finding.
 3. Fix: one opus `implementer` fixes every blocker and every minor with a
@@ -90,8 +93,8 @@ workflow call:
    with its question, as an escalated blocker holds a merge in full Hydra.
 5. Final: one opus `validator` on the whole branch: gate, hygiene, the inventory
    probe across every part and the cross-part seams (real producer → real consumer).
-   A fix step that died or did not finish skips it: the remote may hold an
-   unvalidated push.
+   Its inventory follows the same rules. A fix step that died or did not finish
+   skips it: the remote may hold an unvalidated push.
 
 The repo verdict is `pass` only when the final pass passed on the head, every
 part was probed, nothing blocking is open and nothing was escalated.
@@ -108,8 +111,12 @@ audit (probe 12 covers drift) or resume; the result fields: **Solo results** in
 **After a solo `fail`:** a solo run is not resumable. Re-running it on the same
 branch stops at the build once fix commits sit past the last part (it never
 probes pre-fix part commits again); a branch that stopped before any fix is
-built on where it left off. To finish a branch that carries fixes, drop `solo` and
-re-run with `stage: "wholeBranch"` on the same workstreams, or fix by hand.
+built on where it left off; after an infra fault, re-run the same solo args. To
+finish a branch that carries fixes, drop `solo` and re-run with `stage: "wholeBranch"`
+on the same workstreams, or fix by hand; a blocked fixer's question is answered the
+same way. That `wholeBranch` route is untested on a solo branch, and its integrated
+review's seam inventory will be thin: it walks workstream merge commits, which a
+solo branch has none of.
 
 **Step reports** (`stepTool`, optional): when a progress panel offers a step
 tool, read the `tools:` line of the agent files of the three settled types; only
