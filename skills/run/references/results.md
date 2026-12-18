@@ -67,7 +67,7 @@ reads those same files.
 - `drift`: `{verdict: pass|drift|failed|died|skipped, items: [{repo, where, change}], unconfirmed, sections, notes}`,
   always present (`{verdict: 'skipped', items: [], unconfirmed: [], sections: '', notes: []}` without `decisionLog`; see its args row in `<skill dir>/references/args-and-sizing.md`); each item is also a question, revert by default;
   with `decisionLog` set, a `died`, `failed` or reserve-`skipped` audit adds the question
-  `drift audit <verdict>: <why>` (default: re-run stage wholeBranch to audit drift); a `failed`
+  `drift audit <verdict>: <why>` (default: re-run stage wholeBranch to audit drift); if it died because the account cannot run `fable`, that re-run dies the same way: pass `driftModel` on it; a `failed`
   audit's list is kept as `unconfirmed` (no questions) and the question ends with its count
 - `dropped`: the ids of the workstreams the user dropped (`dropped` arg); list each as
   not done in your report

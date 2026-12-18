@@ -2,6 +2,12 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.29 (2026-12-19)
+
+- New `driftModel` arg (`sonnet`, `opus` or `fable`, default `fable`): the model of the drift audit, for an account that cannot run `fable`. Any other value is refused with one line, in `workflow.js` and so in `check-args.mjs`. It is ignored without `decisionLog` and in a `solo` run, and unlike `agentTypes` it may differ on a resume or a `stage: "wholeBranch"` re-run, since it moves only the drift audit. `references/results.md`: a drift audit that died because the account cannot run `fable` is re-run with `driftModel`. New tests in check16.
+- README "Models": the drift audit row names `driftModel`, and a note says what the CLI's docs give an agent that asks for a blocked or unavailable model (an `availableModels` allowlist substitute, a `fallbackModel` chain), what is not tested, and that `reviewModel`, `wbReviewModel` and `driftModel` choose the tier instead.
+- Unset, the prompts, labels, phases, agent types, models, efforts and schemas are unchanged: the default prompts and check38's golden do not move.
+
 ## 0.4.28 (2026-12-14)
 
 - The default path (lite sonnet, `cycles: 1`) is not covered by the scored evals, which pass `lite: false`. One hand-scored S17-seeded run on it: 3 of 4 seeds caught by the validator alone, W4 missed, W3 from the validator rather than the test guard; no control yet. README "Cheaper runs" says so.

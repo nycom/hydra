@@ -20,6 +20,7 @@ if (!W.length) throw new Error('args.workstreams is empty')
 const norm = repo => repo.replace(/\/+$/, '') // one key per repo, however the path was typed
 const MODELS = ['sonnet', 'opus', 'fable'] // tier order; never below sonnet
 if (A.wbReviewModel != null && !MODELS.includes(A.wbReviewModel)) throw new Error('wbReviewModel must be sonnet|opus|fable')
+if (A.driftModel != null && !MODELS.includes(A.driftModel)) throw new Error('driftModel must be sonnet|opus|fable') // the drift audit's model, for an account that cannot run fable
 for (const w of W) {
   for (const k of ['id', 'repo', 'featureBranch', 'branch', 'model', 'brief', 'gate'])
     if (!w[k]) throw new Error(`workstream ${w.id || '?'}: missing ${k}`)
@@ -1692,7 +1693,7 @@ ${W.filter(w => !dropped.includes(w.id)).map(w => `## ${w.id}\n${w.brief}`).join
 Read the decision log ${A.decisionLog}. For each repo, list every user-visible change in ${O}/<base>...<pinned sha> (copy, spoken or printed lines, defaults, prompts, thresholds, UI, removed hints or options). Map each one to a decision-log line or a brief clause. Return in drift only the changes with neither.
 If you cannot read the decision log or a repo: ok=false, the reason in notes; still list what you could check.
 ${RO(REPOS[0].repo, 'drift')}`,
-    { label: 'drift', phase: 'Drift audit', agentType: TYPE.reviewer, model: 'fable', schema: DRIFT_OUT }) : null,
+    { label: 'drift', phase: 'Drift audit', agentType: TYPE.reviewer, model: A.driftModel ?? 'fable', schema: DRIFT_OUT }) : null,
 ])
 // a contract check that should have run and returned nothing (it crashed) is a fail, never a null that reads as a one-repo run
 const crossRepo = xWanted && !xOut ? { verdict: 'fail', sections: 'the contract check crashed and returned nothing', findings: [] } : xOut

@@ -1,4 +1,4 @@
-// Stop rule, acceptance table, decision log + drift audit, churn detector, known-gaps offer, wbReviewModel. Every scenario fails against the 0.3.8 script except the ones marked (control).
+// Stop rule, acceptance table, decision log + drift audit, churn detector, known-gaps offer, wbReviewModel, driftModel. Every scenario fails against the 0.3.8 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
@@ -137,6 +137,21 @@ await t('4e drift: a budget below the reserve keeps the audit from starting, rea
 await t('4d (control) without decisionLog no drift agent and drift is skipped', async () => {
   const { r, order } = await go({ cycles: 1, workstreams: [ws('a')] }, {})
   assert(!order.includes('drift') && r.drift.verdict === 'skipped' && !r.questions.some(q => /drift audit/.test(q.q))) })
+await t('4f driftModel: the drift audit runs on it; its prompt and other opts are the default run\'s', async () => {
+  const base = await go({ cycles: 1, decisionLog: LOG, workstreams: [ws('a')] }, {})
+  const { prompts, opts } = await go({ cycles: 1, decisionLog: LOG, driftModel: 'opus', workstreams: [ws('a')] }, {})
+  assert.equal(opts.drift.model, 'opus')
+  assert.deepEqual({ ...opts.drift, model: 'fable' }, base.opts.drift)
+  assert.equal(prompts.drift, base.prompts.drift) })
+await t('4g driftModel: anything but sonnet, opus or fable throws; null and unset keep fable', async () => {
+  for (const v of ['haiku', '', 'Opus', 5]) await throwsOn({ driftModel: v, decisionLog: LOG, workstreams: [ws('a')] }, /driftModel must be sonnet\|opus\|fable/)
+  for (const v of [null, undefined]) assert.equal((await go({ cycles: 1, decisionLog: LOG, driftModel: v, workstreams: [ws('a')] }, {})).opts.drift.model, 'fable') })
+await t('4h docs: the args row, the README models row and the substitution note', () => {
+  const args = readFileSync(new URL('../references/args-and-sizing.md', import.meta.url), 'utf8')
+  const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8')
+  assert(/^\| `driftModel` \| `fable` \|/m.test(args), 'args row')
+  assert(/^\| Drift audit[^\n]*\| `driftModel` \|$/m.test(readme), 'README models row')
+  assert(/`availableModels`/.test(readme), 'README substitution note') })
 
 const churnSc = (rounds, file = 'x.py') => ({ 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1', 'major', `${file}:3`)] }),
   ...Object.fromEntries(rounds.map(k => [`one recheck r${k}`, () => ({ verdict: 'fail', verified: [], findings: [{ ...F(`R${k}-F1`, 'major', `${file}:${10 + k}`), kind: 'regression' }] })])) })
@@ -289,4 +304,4 @@ await t('10n known gaps: no offer when no round pushed a delta (nothing on a sid
   assert(r.repos[0].fixRounds === 1 && !r.questions.some(x => /known gaps\?/.test(x.q))) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
-console.log('stop-rule, acceptance, decision-log, drift, churn, known-gaps and wbReviewModel checks ok')
+console.log('stop-rule, acceptance, decision-log, drift, churn, known-gaps, wbReviewModel and driftModel checks ok')
