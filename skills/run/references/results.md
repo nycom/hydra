@@ -50,7 +50,7 @@ reads those same files.
   used by another workstream; `reviewedSha` = the feature-branch commit the
   integrated review covered, `''` when it was skipped (a lone reviewed workstream on its
   untouched base, or a scoped `fixupFrom` re-run): the sha a scoped re-run after this full
-  `wholeBranch` pass names (after a docs-only fix-up it names `finalSha`); `docs` =
+  `wholeBranch` pass names, and every later scoped re-run keeps (after docs-only fix-ups it names `finalSha`; a scoped pass's own shas are never named); `docs` =
   `{sha, files, prBody, ok, tests, notes, verdict, findings, fixRounds}` (`sha` = the
   docs commit on `<featureBranch>--docs`, the fix round's when it pushed one; it
   becomes `finalSha` only when validated and promoted). A promoted docs pass also settles the

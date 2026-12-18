@@ -330,8 +330,8 @@ says NOT merged; unpromoted side branches). Then:
   (same args; keep every repo of a run of two or more repos, so the contract check runs;
   `carryForward` = the last full-stage result's `carryForward`, so the docs step keeps the merges'
   shared edits as limits). `fixupFrom: {<repo>: <sha>}` scopes a re-run to the delta
-  (no integrated review): after a docs-only fix-up, the last pass's `finalSha`; after
-  a full `wholeBranch` re-run, its `reviewedSha`. The first re-run after any code fix-up is always full. After an
+  (no integrated review) from the last passed full pass: `finalSha` after docs-only
+  fix-ups, else `reviewedSha`; scoped ones keep it. Code fix-ups re-run full until a full re-run passes. After an
   unpromoted failure, the fix-up implementer continues from the side branch the
   `escalations` name (`<featureBranch>--wbfix<n>` or `<featureBranch>--docs`) and
   pushes to the feature branch before that re-run; afterwards delete the stale

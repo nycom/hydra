@@ -163,9 +163,9 @@ reports `preMergeSha` (the feature-branch tip its merge landed on) and
 merged workstream and those two are the same SHA, there is no second
 workstream to form a seam: the integrated review is skipped (`seams` says so)
 and the whole-branch validator alone runs, with every section (hygiene, tests,
-spec, the test guard, smoke) and any fix rounds. A `wholeBranch` re-run, a
-merge result without both SHAs, or a feature branch that had moved past its
-base always gets the integrated review.
+spec, the test guard, smoke) and any fix rounds. A `wholeBranch` re-run (for a
+repo `fixupFrom` does not list), a merge result without both SHAs, or a feature
+branch that had moved past its base always gets the integrated review.
 
 **Gate wrapper:** every gate an agent runs goes through one fixed wrapper,
 `bash -c '(set -eo pipefail\n<gate>\n); echo "gate exit=$?"'`, so a failure behind a

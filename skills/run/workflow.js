@@ -145,10 +145,10 @@ for (const w of W) (repoMap[w.repo] ||= { repo: w.repo, featureBranch: w.feature
 const REPOS = Object.values(repoMap)
 for (const r of REPOS)
   if (r.ws.some(w => w.featureBranch !== r.featureBranch || w.base !== r.base)) throw new Error(`${r.repo}: workstreams disagree on featureBranch/base`)
-// fixupFrom: a scoped wholeBranch re-run; each listed repo's sha is where its last check ends: after a docs-only fix-up, the last pass's
-// finalSha; after a later full wholeBranch pass, that pass's reviewedSha. Only the delta since it is judged, with no integrated review there.
-// The first re-run after any code fix-up stays full: the script cannot see a fix-up, so a sha it cannot tie to a later full pass gets a
-// docs-only check from the validator (runRepo).
+// fixupFrom: a scoped wholeBranch re-run; each listed repo's sha comes from its last passed full pass: after docs-only fix-ups that pass's
+// finalSha, else a later full wholeBranch pass's reviewedSha, which every later scoped re-run keeps (a fix-up of a fix-up is judged on the
+// delta only, with no integrated review). The script never sees a wholeBranch result: a sha of the carried full-stage pass, or any sha when
+// that pass is missing or has no finalSha, gets a docs-only check from the validator (runRepo); any other sha is taken for a later full pass's.
 if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <after a docs-only fix-up, the last pass\'s finalSha; after a later full wholeBranch pass, its reviewedSha>}')
 if (A.fixupFrom != null && !A.carryForward) throw new Error('fixupFrom needs carryForward: the last full-stage result\'s carryForward, as on every wholeBranch re-run')
 const SINCE = Object.fromEntries(Object.entries(A.fixupFrom || {}).map(([repo, sha]) => [norm(repo), sha]))

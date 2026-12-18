@@ -43,7 +43,7 @@ const extraRules = a => {
 }
 
 // what the args cannot prove, printed and never failed
-const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: the first re-run after any code fix-up is always full (integrated review included); after a docs-only fix-up name the last pass finalSha, after a later full wholeBranch pass its reviewedSha'] : []
+const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: code fix-ups re-run full until a full wholeBranch re-run passes (integrated review included); then name the last passed full pass: its finalSha after docs-only fix-ups, else its reviewedSha; later scoped re-runs keep it, a fix-up of a fix-up included, never a scoped pass\'s own sha'] : []
 
 const STOP = new Error('reached the first log call')
 const stop = () => { throw STOP }
