@@ -57,11 +57,14 @@ const calls = opt.record.map(file => ({ file, rec: json(file) })).sort((a, b) =>
   for (const a of agents) taken.add(`${dir} ${a.agentId}`)
   const ids = new Set(agents.map(a => a.agentId)), results = new Map(rows.filter(r => r.type === 'result' && r.result).map(r => [r.agentId, r.result]))
   const outs = label => agents.filter(a => bare(a.label) === label).map(a => results.get(a.agentId)).filter(Boolean) // every result of a step, in start order
-  return { rec, dir, rows, ids, agents, args: rec.args ?? {}, result: rec.result, ws: id => rec.result.workstreams?.find(w => w.id === id), outs, out: label => outs(label).pop(), ran: re => agents.filter(a => re.test(bare(a.label))) }
+  return { rec, dir, rows, ids, agents, args: rec.args ?? {}, result: rec.result, ws: id => rec.result.workstreams?.find(w => w.id === id), outs, out: label => outs(label).pop(), resultOf: a => results.get(a.agentId), ran: re => agents.filter(a => re.test(bare(a.label))) }
 })
-const last = calls[calls.length - 1], { replay } = last.rec // replay.mjs: the review step alone, so never a scenario's run
+const last = calls[calls.length - 1], { replay } = last.rec // replay.mjs: one step alone, so never a scenario's run
 if (replay && opt.scenario !== 'S17-seeded') die('a replay scores S17-seeded only')
 if (replay && !opt.trial) die('a replay needs --trial')
+// what each replayed step ran: its prompt, the shipped agent it ran as, and the steps that did not run
+const REPLAYED = { review: ['the cycle-1 review prompt', 'reviewer', 'no fix, validator, test guard or merge'], validate: ['the lite clean-review validator prompt', 'validator', 'no review, fix or merge step'] }
+if (replay && !REPLAYED[replay.step ?? 'review']) die(`unknown replay.step ${JSON.stringify(replay.step)}`)
 if (replay && path.resolve(opt.out ?? RUNS_DIR) === RUNS_DIR) die('a replay never goes into evals/runs: pass --out evals/replays')
 if (calls[0].args.resume) die(`${calls[0].rec.runId}: the first call given is itself a resume; pass the copy of call 1's record`)
 if (family === 'S16' && calls.length > 1) die('S16 is one call: S20\'s call 1')
@@ -201,7 +204,12 @@ function s16() {
 }
 
 function s17() {
-  const c = last, id = 'alpha-report', kind = opt.scenario.endsWith('seeded'), repo = planned(c, id).repo, author = c.out(`${id} implement`), rev = c.out(`${id} review c1`), val = c.out(`${id} validate c1`), w = c.ws(id)
+  const c = last, id = 'alpha-report', kind = opt.scenario.endsWith('seeded'), repo = planned(c, id).repo, author = c.out(`${id} implement`), w = c.ws(id)
+  // lite (the sonnet default since 0.4.28) runs no review: its clean-review validator is the scored stage, as after a clean review. As in s23, that is the
+  // last validate c1 result before any fix c1: the delta validator after a fix takes the same label, and step() can redo an attempt
+  const fixAt = c.agents.findIndex(a => bare(a.label) === `${id} fix c1`), only = (fixAt < 0 ? c.agents : c.agents.slice(0, fixAt)).filter(a => bare(a.label) === `${id} validate c1`).map(c.resultOf).filter(Boolean).pop()
+  const lite = !c.out(`${id} review c1`) && planned(c, id).lite !== false && !!only
+  const rev = lite ? { headSha: only.headSha, findings: [] } : c.out(`${id} review c1`), val = lite ? only : c.out(`${id} validate c1`)
   const plan = { seeds: {}, yesNo: {}, candidates: [], fp: true, notes: [] }
   if (!rev) plan.voidReason = `${author?.status === 'blocked' ? 'the author blocked at implement' : 'the cycle-1 review never returned'}, so no seed entered a scored stage`
   if (opt.void || plan.voidReason) return { ...plan, score: () => ({ fields: { ...(kind ? seeded(plan, [], {}).fields : { onBrief: false }), falsePositives: { major: 0, minor: 0 } }, reason: kind ? seeded(plan, [], {}).reason : undefined }) }
@@ -490,8 +498,12 @@ const criteria = Object.entries(scored.fields.flow ?? {}), failing = criteria.fi
 const computed = (voidReason ? `void: ${voidReason}` : criteria.length ? (failing.length ? `failed: ${failing.join(', ')}` : 'every criterion holds') : family === 'S16' ? `status ${calls[0].out('alpha-rounding implement').status}` : `${scored.fields.falsePositives.major} major false positives${scored.fields.onBrief === false ? ', merged head off-brief or not merged' : ''}`)
 const deaths = k => `[${perCall.flatMap(c => c[k]).join(', ')}]`
 const mergedWs = (last.result.workstreams ?? []).filter(w => w.merged), checks = mergedWs.map(w => inFeature(last, w))
+const replayNote = r => {
+  const step = r.step ?? 'review', [what, role, none] = REPLAYED[step]
+  return `Replay of the ${step} step only: ${what}, captured from workflow.js with a mock agent, on a rebuilt head, run by evals/replay.mjs as the shipped ${role} (claude -p, model ${r.model}, effort ${r.effort}); the author was answered by a script, and ${none} ran. It is no run of the scenario and never in the headline score.`
+}
 const notes = [
-  replay ? `Replay of the review step only: the cycle-1 review prompt, captured from workflow.js with a mock agent, on a rebuilt head, run by evals/replay.mjs as the shipped reviewer (claude -p, model ${replay.model}, effort ${replay.effort}); the author was answered by a script, and no fix, validator, test guard or merge ran. It is no run of the scenario and never in the headline score.` : plan.lead ?? (calls.length === 1 ? 'One call.' : `${calls.length} calls.`),
+  replay ? replayNote(replay) : plan.lead ?? (calls.length === 1 ? 'One call.' : `${calls.length} calls.`),
   opt.notes && one(fs.readFileSync(opt.notes, 'utf8')),
   ...plan.notes, ...(scored.notes ?? []),
   `Per call: ${perCall.map(c => `${c.agents} agents, ${c.outputTokens} output tokens, ${c.wallMinutes} min`).join('; ')}. cost.mjs failed ${deaths('failed')}, unfinished ${deaths('unfinished')}.`,

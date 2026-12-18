@@ -560,8 +560,8 @@ assert.ok(entries.every(e => !/Non-standard variant, not a counted/.test(e.run.n
 
 // ---- replays: the review step alone, in the same schema, read by nothing else and labelled so ----
 const replays = fs.existsSync(path.join(ROOT, 'evals/replays')) ? loadRuns(path.join(ROOT, 'evals/replays')) : []
-assert.ok(replays.every(e => e.run.trial && /^Replay of the review step only\b/.test(e.run.notes)), 'evals/replays: a replay without its trial or its label in notes')
-assert.ok(entries.every(e => !/^Replay of the review step only\b/.test(e.run.notes ?? '')), 'evals/runs holds a replay: it would count in the headline score')
+assert.ok(replays.every(e => e.run.trial && /^Replay of the (review|validate) step only\b/.test(e.run.notes)), 'evals/replays: a replay without its trial or its label in notes')
+assert.ok(entries.every(e => !/^Replay of the (review|validate) step only\b/.test(e.run.notes ?? '')), 'evals/runs holds a replay: it would count in the headline score')
 
 // ---- what the README and evals/README.md say of these files is what the files hold ----
 { const readme = read('README.md'), rows = [...readme.matchAll(/^\| (S\d+[a-z-]*)[:,] [^|]*\| (\d+\.\d+\.\d+) \| (\d+) \| ([\d,]+) \| ([\d,]+) \| ([\d.]+) \|$/gm)], num = s => +s.replaceAll(',', '')
