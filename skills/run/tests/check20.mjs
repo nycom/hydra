@@ -1,4 +1,4 @@
-// Verified carried claims, soft blocks that read done, dropped workstreams, the stuck-finding drop re-run and after-ordered files[] overlap.
+// Verified carried claims, soft blocks that read done, dropped workstreams, the stuck-finding drop re-run, after-ordered files[] overlap and * globs in files[] that may overlap (warned, never thrown).
 // Every scenario fails against the 0.3.10 script except the ones marked (control).
 import { Run } from './run.mjs'
 import assert from 'node:assert'
@@ -156,6 +156,30 @@ await t('FA a later workstream sharing files is never listed as off-limits to th
 await t('FA (control) a later workstream with disjoint files stays off-limits to the earlier one', async () => {
   const { prompts } = await go({ cycles: 1, workstreams: [ws('x'), ws('a', { after: ['x'] }), ws('b', { after: ['a'] })] }, { 'a review c1': () => ({ findings: [F('c1-F1')] }), 'a validate c1': () => ({ verified: ['c1-F1'] }) })
   assert(/Never touch files owned by workstreams not merged yet: b \(b\/\)\./.test(prompts['a fix c1']), prompts['a fix c1']) })
+
+// ---- files[] globs: a * glob that may overlap a sibling's entry is warned at launch, never thrown ----
+// workflow.js up to its launch line, as check-args.mjs runs it: the WARN lines it logs first
+const STOP = new Error('stop')
+const warned = async args => { const out = []; try { await Run(structuredClone(args), () => { throw STOP }, () => { throw STOP }, m => { if (!String(m).startsWith('WARN ')) throw STOP; out.push(String(m)) }, free) } catch (e) { if (e !== STOP) throw e } return out }
+const GW = (a, b, f, g) => `WARN files: workstreams ${a} and ${b} may overlap on ${f} and ${g}: a glob is compared only by its literal prefix; list exact paths, or order one after the other`
+const pair = (f, g, extra = {}) => ({ ...extra, workstreams: [ws('a', { files: [f] }), ws('b', { files: [g] })] })
+await t('FGa a * glob whose literal prefix holds a sibling\'s entry logs one WARN line per pair, before the launch line', async () => {
+  for (const [f, g] of [['src/*.ts', 'src/a.ts'], ['src/**/*.ts', 'src/sub/'], ['**/*.md', 'pkg/x.md'], ['src/*.ts', 'src/*.js'], ['src/a/', 'src/*/b.ts'], ['docs/*', 'docs/a.md']])
+    assert.deepEqual(await warned(pair(f, g)), [GW('a', 'b', f, g)], `${f} ${g}`) })
+await t('FGb three workstreams warn once per pair in order, and solo warns as it throws', async () => {
+  assert.deepEqual(await warned({ workstreams: [ws('a', { files: ['src/*.ts'] }), ws('b', { files: ['src/a.ts'] }), ws('c', { files: ['**/*.md'] })] }), [GW('a', 'b', 'src/*.ts', 'src/a.ts'), GW('a', 'c', 'src/*.ts', '**/*.md'), GW('b', 'c', 'src/a.ts', '**/*.md')])
+  assert.deepEqual(await warned(pair('src/*.ts', 'src/a.ts', { solo: true })), [GW('a', 'b', 'src/*.ts', 'src/a.ts')]) })
+await t('FGc (control) a warned run never throws: both merge, and the result has the keys of a run without globs', async () => {
+  const { r } = await go({ cycles: 1, ...pair('src/*.ts', 'src/a.ts') }, {})
+  assert(W(r, 'a').merged && W(r, 'b').merged, JSON.stringify(r.workstreams))
+  assert.deepEqual(Object.keys(r), Object.keys((await go({ cycles: 1, workstreams: [ws('a'), ws('b')] }, {})).r)) })
+await t('FGd (control) no warning: disjoint prefixes, no * in either entry, an after-ordered pair, two repos, a wholeBranch re-run', async () => {
+  for (const [f, g] of [['src/*.ts', 'lib/a.ts'], ['src/x/*.ts', 'src/y/*.ts'], ['src/a/**', 'src/b.ts'], ['a/', 'b/'], ['app/[id]/page.tsx', 'app/about/page.tsx']]) assert.deepEqual(await warned(pair(f, g)), [], `${f} ${g}`)
+  const [a, b] = pair('src/*.ts', 'src/a.ts').workstreams
+  for (const [why, args] of [['after', { workstreams: [a, { ...b, after: ['a'] }] }], ['two repos', { workstreams: [a, { ...b, repo: '/r/two' }] }], ['wholeBranch', { stage: 'wholeBranch', workstreams: [a, b] }]]) assert.deepEqual(await warned(args), [], why) })
+await t('FGe (control) an exact overlap still throws its message, globs included', async () => {
+  await rejects(pair('src/*.ts', 'src/*.ts'), /^workstreams a and b overlap on src\/\*\.ts$/)
+  await rejects(pair('src/sub/*.ts', 'src/'), /^workstreams a and b overlap on src\/sub\/\*\.ts$/) })
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('check20 ok')
