@@ -115,6 +115,13 @@ await t('the integrated review names the lite workstreams and grills their merge
   const reviewed = await go({ workstreams: [ws('a', { model: 'opus' }), ws('b', { model: 'opus' })] }, {})
   assert(!reviewed.all['one review'][0].includes(LINE), 'no lite workstream: no line')
   assert(p.length > reviewed.all['one review'][0].length + 200, 'the lite review carries the grilling lenses') })
+await t('the lite clean-review validator files swallowed errors; its delta validator and a reviewed workstream\'s validator do not get the line', async () => {
+  const LINE = 'A swallowed error in the range is a finding: an exception caught and silently turned into a default, a skip or a pass, unless the brief asks for that fallback.'
+  const { all } = await go({ workstreams: [ws('a')] }, { 'a validate c1': (p, k) => k === 1 ? { open: [F('v1-F1')] } : { verified: ['v1-F1'] } })
+  const [clean, delta] = all['a validate c1']
+  assert(clean.includes(`so you are its only independent check. ${LINE}\n`), 'the lite clean-review validator')
+  assert(!delta.includes(LINE), 'the delta validator')
+  for (const w of [ws('a', { lite: false }), ws('a', { model: 'opus' })]) assert(!(await go({ workstreams: [w] }, {})).all['a validate c1'][0].includes(LINE), JSON.stringify(w)) })
 // ---- fixupFrom: a scoped whole-branch re-run ----
 const H = SHA(777), P = SHA(778)
 const CF = (passed = { verdict: 'pass', sha: P, open: [], findings: [], questions: [], notes: [], escalations: [], churn: [] }) => ({ call: 1, workstreams: {}, repos: { '/r/one': { shared: [], passed } } })

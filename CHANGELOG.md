@@ -2,6 +2,10 @@
 
 What each version changed, newest first. A line describes the version it stands under; the behaviour now is in `skills/run/references/`.
 
+## 0.4.30 (2026-12-19)
+
+- A lite workstream's clean-review validator is told that a swallowed error in its range is a finding: an exception caught and silently turned into a default, a skip or a pass, unless the brief asks for that fallback. Before, no per-workstream prompt on the lite path named error handling: the correctness lens is in the review, which a lite workstream skips, and reaches it only in the whole-branch review after its merge. The hand-scored S17-seeded run on the 0.4.28 defaults saw W4 in a probe but filed nothing. Ten `evals/replay.mjs --step validate` replays each way: W4 filed in 10 of 10 with the sentence, 7 of 10 without it (3 of the 7 only in passing); W1 to W3 caught in all 20; no false findings. No scenario holds a justified fallback in range, so the rule's false positives are unmeasured. Reviewed workstreams, the delta validators and every other prompt are unchanged. check19's prompt-size pin rises from 64681 to 65001 (+320: the 160-character sentence in each of its two lite validators); check38's golden moves for `default/a validate c1`, `resume-carryForward/a validate c1` and its attempt 2, `stepTool-localOnly-decisionLog/a validate c1` and `two-repos-fix-docs/b validate c1`. check43 checks the sentence.
+
 ## 0.4.29 (2026-12-19)
 
 - New `driftModel` arg (`sonnet`, `opus` or `fable`, default `fable`): the model of the drift audit, for an account that cannot run `fable`. Any other value is refused with one line, in `workflow.js` and so in `check-args.mjs`. It is ignored without `decisionLog` and in a `solo` run, and unlike `agentTypes` it may differ on a resume or a `stage: "wholeBranch"` re-run, since it moves only the drift audit. `references/results.md`: a drift audit that died because the account cannot run `fable` is re-run with `driftModel`. New tests in check16.
