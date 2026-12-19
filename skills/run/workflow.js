@@ -806,7 +806,7 @@ New finding ids: c${i}-F1, c${i}-F2, ...`,
         if (same(out.validatedSha, out.sha)) { carry = found; break } // converged on a validated head; minors carried, not cycled
         // A clean review is a claim: a head no validator has seen gets one independent pass before it can merge.
         const val = judged(await step(
-          `Independently validate workstream ${w.id} in ${w.repo} before it merges: git fetch${FETCH}, then ${O}/${w.featureBranch}...${out.sha}. ${w.lite ? 'Lite workstream: no review runs, so you are its only independent check.' : 'The review came back clean, but no validator has seen this head.'}
+          `Independently validate workstream ${w.id} in ${w.repo} before it merges: git fetch${FETCH}, then ${O}/${w.featureBranch}...${out.sha}. ${w.lite ? 'Lite workstream: no review runs, so you are its only independent check. A swallowed error in the range is a finding: an exception caught and silently turned into a default, a skip or a pass, unless the brief asks for that fallback.' : 'The review came back clean, but no validator has seen this head.'}
 The brief:
 ${w.brief}
 
