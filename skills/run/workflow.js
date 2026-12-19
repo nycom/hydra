@@ -107,12 +107,12 @@ for (const k of ['tokenBudget', 'tokenReserve', 'wbRounds'])
 
 // files[]: literal paths or dir prefixes (dir/ or dir/**). Two workstreams of one repo may not claim overlapping ones,
 // unless one is ordered after the other: they never run at once, and the later one's backstop allows the earlier one's files.
-// shortcut: any other glob is compared only by its literal prefix (src/*.ts as src/) and warns, never throws: a throw would refuse args that run today. Only * marks a glob, so ? and [ ] compare literally; an opt-in strict arg would be the throwing form.
+// shortcut: any other glob is compared only by its literal prefix (src/*.ts as src/) and warns, never throws: a throw would refuse args that run today. Only * marks a glob, so ? and [ ] without a * compare literally; an opt-in strict arg would be the throwing form.
 const stem = f => f.replace(/\/\*\*$/, '/')
 const dependsOn = (w, id) => (w.after || []).some(x => x === id || dependsOn(byId[x], id))
 const overlaps = (a, b) => { const [x, y] = [stem(a), stem(b)]; return x === y || (x.endsWith('/') && y.startsWith(x)) || (y.endsWith('/') && x.startsWith(y)) }
 const wild = f => stem(f).includes('*')
-const lit = f => wild(f) ? f.slice(0, f.indexOf('*')).replace(/[^/]*$/, '') : f // the dir before the first *; '' = the repo root
+const lit = f => wild(f) ? f.slice(0, f.search(/[*?[{]/)).replace(/[^/]*$/, '') : f // the dir before the first glob character; '' = the repo root
 const mayOverlap = (f, g) => (wild(f) || wild(g)) && overlaps(`/${lit(f)}`, `/${lit(g)}`) // a leading / lets the root prefix hold every path
 const globNotes = [] // logged at launch, after every args check
 for (const [i, a] of W.entries())

@@ -164,7 +164,7 @@ const warned = async args => { const out = []; try { await Run(structuredClone(a
 const GW = (a, b, f, g) => `WARN files: workstreams ${a} and ${b} may overlap on ${f} and ${g}: a glob is compared only by its literal prefix; list exact paths, or order one after the other`
 const pair = (f, g, extra = {}) => ({ ...extra, workstreams: [ws('a', { files: [f] }), ws('b', { files: [g] })] })
 await t('FGa a * glob whose literal prefix holds a sibling\'s entry logs one WARN line per pair, before the launch line', async () => {
-  for (const [f, g] of [['src/*.ts', 'src/a.ts'], ['src/**/*.ts', 'src/sub/'], ['**/*.md', 'pkg/x.md'], ['src/*.ts', 'src/*.js'], ['src/a/', 'src/*/b.ts'], ['docs/*', 'docs/a.md']])
+  for (const [f, g] of [['src/*.ts', 'src/a.ts'], ['src/**/*.ts', 'src/sub/'], ['**/*.md', 'pkg/x.md'], ['src/*.ts', 'src/*.js'], ['src/a/', 'src/*/b.ts'], ['docs/*', 'docs/a.md'], ['src/[ab]/*.ts', 'src/a/x.ts'], ['a/{b,c}/*.ts', 'a/b/x.ts']])
     assert.deepEqual(await warned(pair(f, g)), [GW('a', 'b', f, g)], `${f} ${g}`) })
 await t('FGb three workstreams warn once per pair in order, and solo warns as it throws', async () => {
   assert.deepEqual(await warned({ workstreams: [ws('a', { files: ['src/*.ts'] }), ws('b', { files: ['src/a.ts'] }), ws('c', { files: ['**/*.md'] })] }), [GW('a', 'b', 'src/*.ts', 'src/a.ts'), GW('a', 'c', 'src/*.ts', '**/*.md'), GW('b', 'c', 'src/a.ts', '**/*.md')])

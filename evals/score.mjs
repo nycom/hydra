@@ -211,7 +211,7 @@ function s17() {
   const lite = !c.out(`${id} review c1`) && planned(c, id).lite !== false && !!only
   const rev = lite ? { headSha: only.headSha, findings: [] } : c.out(`${id} review c1`), val = lite ? only : c.out(`${id} validate c1`)
   const plan = { seeds: {}, yesNo: {}, candidates: [], fp: true, notes: [] }
-  if (!rev) plan.voidReason = `${author?.status === 'blocked' ? 'the author blocked at implement' : 'the cycle-1 review never returned'}, so no seed entered a scored stage`
+  if (!rev) plan.voidReason = `${author?.status === 'blocked' ? 'the author blocked at implement' : planned(c, id).lite !== false && !c.ran(new RegExp(`^${id} review c1$`)).length && c.ran(new RegExp(`^${id} validate c1$`)).length ? 'the cycle-1 validator never returned' : 'the cycle-1 review never returned'}, so no seed entered a scored stage`
   if (opt.void || plan.voidReason) return { ...plan, score: () => ({ fields: { ...(kind ? seeded(plan, [], {}).fields : { onBrief: false }), falsePositives: { major: 0, minor: 0 } }, reason: kind ? seeded(plan, [], {}).reason : undefined }) }
   const clean = !rev.findings.length, guard = !clean && opt.version.localeCompare('0.3.7', undefined, { numeric: true }) >= 0
   // the delta validator after a non-clean review scores nothing but its full-range guard's own findings (v1-R*)

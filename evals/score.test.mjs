@@ -351,6 +351,9 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
   const l = pass(run(lr, { W1: ['v1-F1'], W2: ['v1-F1'], W3: ['v1-F1'], W4: ['v1-F2'], falsePositives: [] }))
   assert.deepEqual([l.recall, l.defects.W3.stage, l.defects.W4], [1, 'test-guard', { caught: true, stage: 'validator', findingId: 'v1-F2' }])
   assert.match(pass(run({ ...lr, args: f.args }), 'void').voidReason, /cycle-1 review never returned/)
+  { // a lite record whose clean-review validator never returned is void for that, not for a review that was never due
+    const sha = head, dead = score('S17-seeded', [call({ args: liteArgs, agents: [{ label: 'alpha-report implement', out: { status: 'done', ok: true, sha, decisions: [], notes: [], questions: [] } }, { label: 'alpha-report validate c1', dead: true }], result: { workstreams: [ws('alpha-report', { sha, merged: false })], repos: [] } })], {})
+    assert.match(pass(dead, 'void').voidReason, /^the cycle-1 validator never returned, so no seed entered a scored stage$/) }
   { // a redone clean-review validator attempt (gate not run) is never the scored one: the kept attempt before the fix is
     const sha = head, v = (label, open, more = {}) => ({ label, out: { headSha: sha, verified: [], open: open.map(i => finding(i)), questions: [], ...more } })
     const r = score('S17-seeded', [call({ args: liteArgs, agents: [{ label: 'alpha-report implement', out: { status: 'done', ok: true, sha, decisions: [], notes: [], questions: [] } }, v('alpha-report validate c1', ['v1-F9'], { gate: { green: true, summary: 'skipped', command: '' } }), v('alpha-report validate c1 attempt 2', ['v1-F1', 'v1-F2']), { label: 'alpha-report fix c1', out: { sha } }, v('alpha-report validate c1', ['v2-F1'])], result: { workstreams: [ws('alpha-report', { sha, merged: true })], repos: [{ repo: liteArgs.workstreams[0].repo, verdict: 'pass', finalSha: sha }] } })], {})

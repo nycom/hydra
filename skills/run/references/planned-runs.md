@@ -24,6 +24,7 @@ skill yourself.
   - `seal: stale (<file>)`: print that line and stop.
   - `plan review: skip`: skip the plan review of section 1 of SKILL.md.
     Otherwise review as usual.
+  - A `WARN …` line never stops a run: print it and go on.
 - **The plan dir is read-only for hydra:** the values you fill (`skillDir`,
   `stepTool`, `agentTypes`, `repos[].knownRed`) and every brief-review fix go
   into the args you pass, never into a plan-dir file. You write only
