@@ -50,7 +50,7 @@ reads those same files.
   used by another workstream; `reviewedSha` = the feature-branch commit the
   integrated review covered, `''` when it was skipped (a lone reviewed workstream on its
   untouched base, or a scoped `fixupFrom` re-run): the sha a scoped re-run after this full
-  `wholeBranch` pass names (after a docs-only fix-up it names `finalSha`); `docs` =
+  `wholeBranch` pass names, and every later scoped re-run keeps (after docs-only fix-ups it names `finalSha`; a scoped pass's own shas are never named); `docs` =
   `{sha, files, prBody, ok, tests, notes, verdict, findings, fixRounds}` (`sha` = the
   docs commit on `<featureBranch>--docs`, the fix round's when it pushed one; it
   becomes `finalSha` only when validated and promoted). A promoted docs pass also settles the
@@ -67,7 +67,7 @@ reads those same files.
 - `drift`: `{verdict: pass|drift|failed|died|skipped, items: [{repo, where, change}], unconfirmed, sections, notes}`,
   always present (`{verdict: 'skipped', items: [], unconfirmed: [], sections: '', notes: []}` without `decisionLog`; see its args row in `<skill dir>/references/args-and-sizing.md`); each item is also a question, revert by default;
   with `decisionLog` set, a `died`, `failed` or reserve-`skipped` audit adds the question
-  `drift audit <verdict>: <why>` (default: re-run stage wholeBranch to audit drift); a `failed`
+  `drift audit <verdict>: <why>` (default: re-run stage wholeBranch to audit drift); if it died because the account cannot run `fable`, that re-run dies the same way: pass `driftModel` on it; a `failed`
   audit's list is kept as `unconfirmed` (no questions) and the question ends with its count
 - `dropped`: the ids of the workstreams the user dropped (`dropped` arg); list each as
   not done in your report

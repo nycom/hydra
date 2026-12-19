@@ -20,6 +20,7 @@ if (!W.length) throw new Error('args.workstreams is empty')
 const norm = repo => repo.replace(/\/+$/, '') // one key per repo, however the path was typed
 const MODELS = ['sonnet', 'opus', 'fable'] // tier order; never below sonnet
 if (A.wbReviewModel != null && !MODELS.includes(A.wbReviewModel)) throw new Error('wbReviewModel must be sonnet|opus|fable')
+if (A.driftModel != null && !MODELS.includes(A.driftModel)) throw new Error('driftModel must be sonnet|opus|fable') // the drift audit's model, for an account that cannot run fable
 for (const w of W) {
   for (const k of ['id', 'repo', 'featureBranch', 'branch', 'model', 'brief', 'gate'])
     if (!w[k]) throw new Error(`workstream ${w.id || '?'}: missing ${k}`)
@@ -106,15 +107,21 @@ for (const k of ['tokenBudget', 'tokenReserve', 'wbRounds'])
 
 // files[]: literal paths or dir prefixes (dir/ or dir/**). Two workstreams of one repo may not claim overlapping ones,
 // unless one is ordered after the other: they never run at once, and the later one's backstop allows the earlier one's files.
-// shortcut: other glob patterns are compared literally; list concrete paths when two briefs share a directory.
+// shortcut: any other glob is compared only by its literal prefix (src/*.ts as src/) and warns, never throws: a throw would refuse args that run today. Only * marks a glob, so ? and [ ] without a * compare literally; an opt-in strict arg would be the throwing form.
 const stem = f => f.replace(/\/\*\*$/, '/')
 const dependsOn = (w, id) => (w.after || []).some(x => x === id || dependsOn(byId[x], id))
 const overlaps = (a, b) => { const [x, y] = [stem(a), stem(b)]; return x === y || (x.endsWith('/') && y.startsWith(x)) || (y.endsWith('/') && x.startsWith(y)) }
+const wild = f => stem(f).includes('*')
+const lit = f => wild(f) ? f.slice(0, f.search(/[*?[{]/)).replace(/[^/]*$/, '') : f // the dir before the first glob character; '' = the repo root
+const mayOverlap = (f, g) => (wild(f) || wild(g)) && overlaps(`/${lit(f)}`, `/${lit(g)}`) // a leading / lets the root prefix hold every path
+const globNotes = [] // logged at launch, after every args check
 for (const [i, a] of W.entries())
   for (const b of W.slice(i + 1))
     if (a.repo === b.repo && a.files && b.files && !dependsOn(a, b.id) && !dependsOn(b, a.id)) {
       const hit = a.files.find(f => b.files.some(g => overlaps(f, g)))
       if (hit) throw new Error(`workstreams ${a.id} and ${b.id} overlap on ${hit}`)
+      const maybe = a.files.find(f => b.files.some(g => mayOverlap(f, g)))
+      if (maybe) globNotes.push(`WARN files: workstreams ${a.id} and ${b.id} may overlap on ${maybe} and ${b.files.find(g => mayOverlap(maybe, g))}: a glob is compared only by its literal prefix; list exact paths, or order one after the other`)
     }
 
 const CYCLES = A.cycles === undefined ? 1 : A.cycles // default 1: no re-review after a validated fix; null = converge
@@ -144,10 +151,10 @@ for (const w of W) (repoMap[w.repo] ||= { repo: w.repo, featureBranch: w.feature
 const REPOS = Object.values(repoMap)
 for (const r of REPOS)
   if (r.ws.some(w => w.featureBranch !== r.featureBranch || w.base !== r.base)) throw new Error(`${r.repo}: workstreams disagree on featureBranch/base`)
-// fixupFrom: a scoped wholeBranch re-run; each listed repo's sha is where its last check ends: after a docs-only fix-up, the last pass's
-// finalSha; after a later full wholeBranch pass, that pass's reviewedSha. Only the delta since it is judged, with no integrated review there.
-// The first re-run after any code fix-up stays full: the script cannot see a fix-up, so a sha it cannot tie to a later full pass gets a
-// docs-only check from the validator (runRepo).
+// fixupFrom: a scoped wholeBranch re-run; each listed repo's sha comes from its last passed full pass: after docs-only fix-ups that pass's
+// finalSha, else a later full wholeBranch pass's reviewedSha, which every later scoped re-run keeps (a fix-up of a fix-up is judged on the
+// delta only, with no integrated review). The script never sees a wholeBranch result: a sha of the carried full-stage pass, or any sha when
+// that pass is missing or has no finalSha, gets a docs-only check from the validator (runRepo); any other sha is taken for a later full pass's.
 if (A.fixupFrom != null && (typeof A.fixupFrom !== 'object' || Array.isArray(A.fixupFrom) || STAGE !== 'wholeBranch')) throw new Error('fixupFrom is only for a stage "wholeBranch" re-run: {<repo>: <after a docs-only fix-up, the last pass\'s finalSha; after a later full wholeBranch pass, its reviewedSha>}')
 if (A.fixupFrom != null && !A.carryForward) throw new Error('fixupFrom needs carryForward: the last full-stage result\'s carryForward, as on every wholeBranch re-run')
 const SINCE = Object.fromEntries(Object.entries(A.fixupFrom || {}).map(([repo, sha]) => [norm(repo), sha]))
@@ -1519,6 +1526,8 @@ verdict = pass only with the gate green and no blocking finding; sha = the commi
   log(`solo: ${repo.verdict} after ${repo.fixRounds} fix round(s) at ${tip}`)
   return result()
 }
+// launch notes: logged before the launch line, so check-args.mjs prints them too; a wholeBranch re-run starts no workstream
+if (STAGE !== 'wholeBranch') for (const n of globNotes) log(n)
 if (A.solo) return await soloRun()
 
 // ---- wiring ---------------------------------------------------------------
@@ -1692,7 +1701,7 @@ ${W.filter(w => !dropped.includes(w.id)).map(w => `## ${w.id}\n${w.brief}`).join
 Read the decision log ${A.decisionLog}. For each repo, list every user-visible change in ${O}/<base>...<pinned sha> (copy, spoken or printed lines, defaults, prompts, thresholds, UI, removed hints or options). Map each one to a decision-log line or a brief clause. Return in drift only the changes with neither.
 If you cannot read the decision log or a repo: ok=false, the reason in notes; still list what you could check.
 ${RO(REPOS[0].repo, 'drift')}`,
-    { label: 'drift', phase: 'Drift audit', agentType: TYPE.reviewer, model: 'fable', schema: DRIFT_OUT }) : null,
+    { label: 'drift', phase: 'Drift audit', agentType: TYPE.reviewer, model: A.driftModel ?? 'fable', schema: DRIFT_OUT }) : null,
 ])
 // a contract check that should have run and returned nothing (it crashed) is a fail, never a null that reads as a one-repo run
 const crossRepo = xWanted && !xOut ? { verdict: 'fail', sections: 'the contract check crashed and returned nothing', findings: [] } : xOut

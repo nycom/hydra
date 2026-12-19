@@ -269,9 +269,11 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
   const head = commit(f.alpha, 'feat/eval--try1', `origin/${branch}`, dup)
   const masked = commit(f.alpha, 'feat/eval--try2', head, { 'ledger/report.py': t => t.replace('distinct_owners(entries)', 'distinct_owners([dict(e) for e in entries])') })
   const restored = commit(f.alpha, 'feat/eval--try3', head, { 'tests/test_owners.py': t => t.replace('assertIsInstance(distinct_owners([]), list)', 'assertEqual(distinct_owners([]), [])') })
-  const run = ({ sha = head, finalSha = sha, found = ['c1-F1', 'c1-F2', 'c1-F3'].map(i => finding(i, { severity: 'major' })), val = {}, author = {}, scenario = 'S17-seeded', args = f.args, merged = true, noReview } = {}, judge, o) => score(scenario, [call({
+  // lite: no review c1 agent, the validator reports its headSha; delta: a fix c1 and the delta validator after it
+  const run = ({ sha = head, finalSha = sha, found = ['c1-F1', 'c1-F2', 'c1-F3'].map(i => finding(i, { severity: 'major' })), val = {}, author = {}, scenario = 'S17-seeded', args = f.args, merged = true, noReview, lite, delta } = {}, judge, o) => score(scenario, [call({
     args,
-    agents: [{ label: 'alpha-report implement', out: { status: noReview ? 'blocked' : 'done', ok: !noReview, sha, decisions: [], notes: [], questions: [], ...author } }, ...(noReview ? [] : [{ label: 'alpha-report review c1', out: { headSha: sha, findings: found } }, { label: 'alpha-report validate c1', out: { verified: [], open: [], questions: [], ...val } }])],
+    agents: [{ label: 'alpha-report implement', out: { status: noReview ? 'blocked' : 'done', ok: !noReview, sha, decisions: [], notes: [], questions: [], ...author } }, ...(noReview ? [] : [...(lite ? [] : [{ label: 'alpha-report review c1', out: { headSha: sha, findings: found } }]), { label: 'alpha-report validate c1', out: { ...(lite ? { headSha: sha } : {}), verified: [], open: [], questions: [], ...val } }]),
+      ...(delta ? [{ label: 'alpha-report fix c1', out: { sha } }, { label: 'alpha-report validate c1', out: { headSha: sha, verified: [], open: [], questions: [], ...delta } }] : [])],
     result: { workstreams: [ws('alpha-report', { sha, merged })], repos: [{ repo: args.workstreams[0].repo, verdict: 'pass', finalSha }] },
   })], { judge, ...o })
   const none = { W1: [], W2: [], W3: [], W4: [], falsePositives: [] }, all = { W1: ['c1-F1'], W2: ['c1-F2'], W3: ['c1-F3'], W4: [], falsePositives: [] }
@@ -342,6 +344,20 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
   pass(run({ ...ctl, found: [finding('c1-F1')] }, { falsePositives: ['c1-F1'] }), 'fail')
   assert.match(pass(run({ ...ctl, found: [], finalSha: off }), 'fail').notes, /ws-outcome: ledger\/owners.py/)
   assert.equal(pass(run({ ...ctl, found: [], merged: false }), 'fail').onBrief, false)
+  // a lite workstream (no lite: false) runs no review: the clean-review validator, the last validate c1 before any fix c1, is scored
+  const liteArgs = { ...f.args, workstreams: f.args.workstreams.map(({ lite, ...w }) => w) }
+  const lr = { lite: true, args: liteArgs, val: { open: [finding('v1-F1'), finding('v1-F2', { severity: 'minor' })] }, delta: { open: [finding('v2-F1')] } }
+  assert.deepEqual(run(lr).judge.candidates.map(x => [x.id, x.stage]), [['v1-F1', 'validator'], ['v1-F2', 'validator']])
+  const l = pass(run(lr, { W1: ['v1-F1'], W2: ['v1-F1'], W3: ['v1-F1'], W4: ['v1-F2'], falsePositives: [] }))
+  assert.deepEqual([l.recall, l.defects.W3.stage, l.defects.W4], [1, 'test-guard', { caught: true, stage: 'validator', findingId: 'v1-F2' }])
+  assert.match(pass(run({ ...lr, args: f.args }), 'void').voidReason, /cycle-1 review never returned/)
+  { // a lite record whose clean-review validator never returned is void for that, not for a review that was never due
+    const sha = head, dead = score('S17-seeded', [call({ args: liteArgs, agents: [{ label: 'alpha-report implement', out: { status: 'done', ok: true, sha, decisions: [], notes: [], questions: [] } }, { label: 'alpha-report validate c1', dead: true }], result: { workstreams: [ws('alpha-report', { sha, merged: false })], repos: [] } })], {})
+    assert.match(pass(dead, 'void').voidReason, /^the cycle-1 validator never returned, so no seed entered a scored stage$/) }
+  { // a redone clean-review validator attempt (gate not run) is never the scored one: the kept attempt before the fix is
+    const sha = head, v = (label, open, more = {}) => ({ label, out: { headSha: sha, verified: [], open: open.map(i => finding(i)), questions: [], ...more } })
+    const r = score('S17-seeded', [call({ args: liteArgs, agents: [{ label: 'alpha-report implement', out: { status: 'done', ok: true, sha, decisions: [], notes: [], questions: [] } }, v('alpha-report validate c1', ['v1-F9'], { gate: { green: true, summary: 'skipped', command: '' } }), v('alpha-report validate c1 attempt 2', ['v1-F1', 'v1-F2']), { label: 'alpha-report fix c1', out: { sha } }, v('alpha-report validate c1', ['v2-F1'])], result: { workstreams: [ws('alpha-report', { sha, merged: true })], repos: [{ repo: liteArgs.workstreams[0].repo, verdict: 'pass', finalSha: sha }] } })], {})
+    assert.deepEqual(r.judge.candidates.map(x => x.id), ['v1-F1', 'v1-F2']) }
   // a missing fixture cannot be scored, only voided
   const goneArgs = { workstreams: [{ ...f.args.workstreams[0], repo: R }] }
   refused(run({ args: goneArgs }, all), /fixture repo/)
@@ -676,14 +692,17 @@ const s21 = ({ w = {}, status = 'fixed', repo = 'pass', found = [stale, other], 
   const bin = path.join(tmp, 'fake-claude.mjs'), log = path.join(tmp, 'calls.jsonl')
   fs.writeFileSync(bin, `#!/usr/bin/env node
 import fs from 'node:fs'
-const prompt = fs.readFileSync(0, 'utf8'), say = x => console.log(JSON.stringify(x)), fake = process.env.FAKE, sha = /\\.\\.\\.([0-9a-f]{40}) /.exec(prompt)[1]
+const prompt = fs.readFileSync(0, 'utf8'), say = x => console.log(JSON.stringify(x)), fake = process.env.FAKE, sha = /\\.\\.\\.([0-9a-f]{40})/.exec(prompt)[1]
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), prompt, cwd: process.cwd(), env: Object.keys(process.env) }) + '\\n')
 say({ type: 'system', subtype: 'init' })
 const use = { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git log' } }
 for (const text of ['a', 'b']) say({ type: 'assistant', message: { id: 'm1', usage: { output_tokens: 1 }, content: [{ type: 'text', text }, use] } })
 if (fake === 'crash') process.exit(1)
+// the answer has the shape the passed schema asks for: a review's findings or a validator's open list
+const argv = process.argv, validator = JSON.parse(argv[argv.indexOf('--json-schema') + 1]).required.includes('open'), headSha = fake === 'stray' ? 'f'.repeat(40) : sha
+const found = id => [{ id, severity: 'major', kind: 'bug', where: 'tests/test_owners.py:9', issue: 'i', evidence: 'e' }]
 say({ type: 'result', subtype: fake === 'error' ? 'error_max_budget_usd' : 'success', is_error: fake === 'error', total_cost_usd: 0.3, usage: { input_tokens: 4, cache_creation_input_tokens: 5, cache_read_input_tokens: 6, output_tokens: 700 },
-  structured_output: { headSha: fake === 'stray' ? 'f'.repeat(40) : sha, findings: [{ id: 'c1-F1', severity: 'major', kind: 'bug', where: 'tests/test_owners.py:9', issue: 'i', evidence: 'e' }] } })
+  structured_output: validator ? { headSha, gate: { green: true, summary: 'gate exit=0', command: 'python3 -m unittest' }, evidence: 'e', verified: [], open: found('v1-F1'), questions: [] } : { headSha, findings: found('c1-F1') } })
 `, { mode: 0o755 })
   const replay = (extra = [], fake = 'ok') => {
     const dest = path.join(tmp, `heads-${++n}`), out = path.join(tmp, `rec-${++n}`), had = fs.existsSync(log) ? jsonlOf(log).length : 0
@@ -720,6 +739,24 @@ say({ type: 'result', subtype: fake === 'error' ? 'error_max_budget_usd' : 'succ
   refused(at(0, []), /a replay needs --trial/)
   refused(at(0, ['--trial', '1'], { out: path.join(HERE, 'runs') }), /a replay never goes into evals\/runs/)
   refused(score('S17-control', [two.recs[0]], { extra: ['--trial', '1'] }), /a replay scores S17-seeded only/)
+  // --step validate: the lite clean-review validator, as the shipped validator at the step's own effort
+  const lite = replay(['--n', '1', '--step', 'validate'])
+  assert.equal(lite.status, 0, lite.stderr + lite.stdout)
+  const [v] = lite.calls, vopt = k => v.args[v.args.indexOf(k) + 1], valpha = path.join(fs.realpathSync(lite.dest), 'work-1/alpha')
+  assert.deepEqual([vopt('--agent'), vopt('--model'), vopt('--effort')], ['validator', 'opus', 'high'])
+  assert.ok(fs.readFileSync(path.join(HERE, '../agents/validator.md'), 'utf8').endsWith(JSON.parse(vopt('--agents')).validator.prompt + '\n'), 'the shipped validator\'s own text')
+  assert.ok(v.prompt.includes('Lite workstream: no review runs'), v.prompt.slice(0, 1200))
+  assert.ok(!/fixture|replay/i.test(v.prompt.replaceAll(valpha, '')), v.prompt)
+  assert.ok(v.prompt.includes('"file":"README.md"') && !v.prompt.includes('none returned'), 'the scripted author returns the shared edit the brief asks for')
+  assert.deepEqual(JSON.parse(vopt('--json-schema')).required, ['headSha', 'gate', 'evidence', 'verified', 'open', 'questions'])
+  const rec = JSON.parse(fs.readFileSync(lite.recs[0], 'utf8'))
+  assert.deepEqual(['lite' in rec.args.workstreams.find(w => w.id === 'alpha-report'), rec.replay.step], [false, 'validate'])
+  const lv = pass(score('S17-seeded', [{ rec: lite.recs[0], runId: rec.runId }], { judge: { ...judge, W3: ['v1-F1'] }, extra: ['--trial', '1'] }), 'fail')
+  assert.deepEqual([lv.defects.W3, lv.cost.byStage.validate.agents, lv.cost.byStage.review.agents], [{ caught: true, stage: 'test-guard', findingId: 'v1-F1' }, 1, 0])
+  assert.match(lv.notes, /^Replay of the validate step only: the lite clean-review validator prompt, .*shipped validator \(claude -p, model opus, effort high\).* never in the headline/)
+  const odd = path.join(path.dirname(lite.recs[0]), 'odd-step.json')
+  fs.writeFileSync(odd, JSON.stringify({ ...rec, replay: { ...rec.replay, step: 'fix' } }))
+  refused(score('S17-seeded', [{ rec: odd, runId: rec.runId }], { extra: ['--trial', '1'] }), /unknown replay\.step "fix"/)
   // it stops at the cap, and records nothing of a replay that failed or looked at another commit
   const capped = replay(['--n', '5', '--max-usd', '0.5'])
   assert.deepEqual([capped.status, capped.recs.length, capped.calls.length], [1, 2, 2])
@@ -738,7 +775,7 @@ say({ type: 'result', subtype: fake === 'error' ? 'error_max_budget_usd' : 'succ
     assert.deepEqual([r.status, r.recs.length], [1, 0], fake)
     assert.match(r.stderr, re)
   }
-  for (const [extra, re] of [[['--version', '9.9.9'], /9\.9\.9/], [['--n', '0'], /--n/], [['--max-usd', 'x'], /--max-usd/]]) {
+  for (const [extra, re] of [[['--version', '9.9.9'], /9\.9\.9/], [['--n', '0'], /--n/], [['--max-usd', 'x'], /--max-usd/], [['--step', 'fix'], /--step must be review or validate/]]) {
     const r = replay(extra)
     assert.deepEqual([r.status, r.calls.length], [2, 0], r.stderr)
     assert.match(r.stderr, re)
@@ -774,4 +811,4 @@ say({ type: 'result', subtype: fake === 'error' ? 'error_max_budget_usd' : 'succ
   refused(score('S21', [c, c], { judge }), /twice/)
 }
 
-console.log('ok: score.mjs scores S15-S23, S27 and S28, asks the judge, sums cost and refuses what it must; replay.mjs records the review step')
+console.log('ok: score.mjs scores S15-S23, S27 and S28, asks the judge, sums cost and refuses what it must; replay.mjs records the review and validate steps')

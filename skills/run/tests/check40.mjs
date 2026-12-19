@@ -66,6 +66,11 @@ await t('1.11 usage and unreadable input exit 2 with one line on stderr', () => 
   for (const a of [[], [join(TMP, 'none.json')], [join(FIX, 'plan/launch.json'), '--structural'], [plan(d => rmSync(join(d, 'hydra-args.json'))), '--structural']]) {
     const r = ca(...a)
     assert(r.code === 2 && r.out === '' && r.err.trim().split('\n').length === 1, JSON.stringify([a, r])) } })
+await t('1.12 a * glob that may overlap a sibling\'s entry prints workflow.js\'s WARN line and still passes; an after-ordered pair prints none', () => {
+  const globbed = keep => launch(a => { const [s, c] = a.workstreams; if (!keep) delete c.after; s.files = ['src/api/*.ts']; c.files = ['src/api/x.ts'] })
+  const r = ca(globbed(false))
+  assert.deepEqual([r.code, r.out], [0, 'PASS\nWARN files: workstreams srv-field and srv-client may overlap on src/api/*.ts and src/api/x.ts: a glob is compared only by its literal prefix; list exact paths, or order one after the other\n'], r.out + r.err)
+  assert.deepEqual(ca(globbed(true)).out, 'PASS\n') })
 
 // ---- --hot ----
 await t('2.1 --hot prints the literal workflow.js gives its agents', async () => {

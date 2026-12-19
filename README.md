@@ -118,9 +118,11 @@ Each step asks for a model tier by name (`sonnet`, `opus` or `fable`), never a d
 | Whole-branch fix | the repo's highest workstream `model` | `workstreams[].model` |
 | Validators, the contract check and the retrospective | `opus` | no arg |
 | Baseline check, merge, promote, docs sync and its fix round, state and health probes | `sonnet` | no arg |
-| Drift audit, only with `decisionLog` | `fable` | no arg |
+| Drift audit, only with `decisionLog` | `fable` | `driftModel` |
 
-What an account without Fable gets is not tested. `reviewModel: "opus"` on every `opus` workstream takes Fable out of the workstream and whole-branch reviews; the plan review and the drift audit still ask for it.
+What an account without Fable gets is not tested. `reviewModel: "opus"` on every `opus` workstream takes Fable out of the workstream and whole-branch reviews; the plan review and the drift audit still ask for it. `driftModel: "opus"` takes it out of the drift audit too; then only the plan review, which the coordinator runs before the workflow starts, asks for it.
+
+When an `availableModels` allowlist in your settings blocks `fable`, the CLI runs each agent that asks for it on a substitute: the newest permitted version of that family where the provider supports it, else the model in `CLAUDE_CODE_SUBAGENT_MODEL`, else the session's model (the CLI's own docs: the "Workflows" page, "Cost", and the "Subagents" page, "When an allowlist blocks a subagent model", read 2026-12-19). That rule covers only an allowlist. For an account with no Fable access, the same docs ("Subagents" page, "API errors in subagents"; "Model configuration" page, "Fallback model chains") say that a subagent whose model is unavailable moves to the first model of a configured `fallbackModel` chain that accepts the request and carries on. Whether a Hydra agent that asks for `fable` follows that, and what it gets with no chain, is not tested. A substituted or switched review may run on its author's tier or under it, and the result does not say which model ran. An agent that ends on an error returns nothing to the script: a Fable workstream review that fails three times stops its workstream, and the drift audit reads `died` with a question whose default re-run fails the same way. To choose the tier yourself, pass `reviewModel`, `wbReviewModel` and `driftModel`.
 
 ## What a run costs
 
@@ -138,7 +140,7 @@ Each row is one run, from its file in `evals/runs/` or `evals/runs-shipped/`. Th
 
 ### Cheaper runs
 
-The defaults since 0.4.28 (sonnet workstreams `lite`, `cycles: 1`) are the cheap path, and they are less measured: the eval scenarios run with `lite: false`. One hand-scored S17-seeded run on the defaults caught 3 of 4 seeds with the validator alone (W4, the swallowed error, was seen in a probe but never filed; W3 came from the validator, not the test guard or a reviewer, which the S17 rule counts). No control has run, so false positives on this path are unmeasured. Pass `lite: false` where a per-workstream review matters.
+The defaults since 0.4.28 (sonnet workstreams `lite`, `cycles: 1`) are the cheap path, and they are less measured: the eval scenarios run with `lite: false`. One hand-scored S17-seeded run on the defaults caught 3 of 4 seeds with the validator alone (W4, the swallowed error, was seen in a probe but never filed; with no review, that validator is the first validation, so `evals/score.mjs` counts its W3 as the test guard, which the S17 rule accepts). No control has run, so false positives on this path are unmeasured. Pass `lite: false` where a per-workstream review matters.
 
 Every Hydra subagent carries the instructions of every MCP server connected to the session (about 11.5K tokens measured, about 11% of a run's cost), and plugin agents cannot opt out. Start the session that runs Hydra with only the MCP servers the run needs, e.g. `claude --strict-mcp-config --mcp-config <minimal.json>` (an empty `{"mcpServers":{}}` file when it needs none; with `stepTool`, include that tool's server), or lower `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`. Both apply to the whole session. Whether `--strict-mcp-config` also drops claude.ai connectors is not yet verified.
 

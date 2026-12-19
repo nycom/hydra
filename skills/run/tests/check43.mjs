@@ -190,14 +190,33 @@ await t('fixupFrom: a validator critical on fixupFrom fails the repo before any 
   assert(one.escalations.some(e => e === 'fixupFrom refused for /r/one: issue V-F1; re-run stage wholeBranch without fixupFrom'), JSON.stringify(one.escalations))
   const full = await go({ stage: 'wholeBranch', carryForward: CF(), workstreams: [ws('a')] }, refuse)
   assert(has(full.order, 'one fix r1'), 'an unscoped run keeps its fix loop: ' + full.order) })
-await t('fixupFrom: check-args passes it with a warning that the first re-run after any code fix-up is always full', async () => {
+await t('fixupFrom: a fix-up of a fix-up runs on delta validation only, from the last full pass\'s reviewedSha', async () => {
+  const modern = CF({ ...CF().repos['/r/one'].passed, reviewedSha: SHA(776), finalSha: P })
+  const X1 = SHA(1111), X2 = SHA(2222)
+  const w1 = await go({ stage: 'wholeBranch', carryForward: modern, workstreams: [ws('a')] }, { 'one review': () => ({ headSha: X1 }), 'one validate': () => ({ sha: X1 }) })
+  assert.equal(w1.r.repos[0].reviewedSha, X1)
+  assert(!('carryForward' in w1.r), 'a wholeBranch result hands no carryForward')
+  const later = { stage: 'wholeBranch', carryForward: modern, fixupFrom: { '/r/one': X1 }, workstreams: [ws('a')] } // every later fix-up keeps these args
+  const { r, all, order } = await go(later, { 'one validate': () => ({ sha: X2 }) })
+  const p = all['one validate'][0]
+  assert(!has(order, 'one review'), order.join(', '))
+  assert(p.includes(`merge-base --is-ancestor ${X1} origin/f`) && p.includes(`${X1}..origin/f`) && p.includes('sections 1, 2 and 5 run in full'), p.slice(0, 900))
+  assert(!/anything but docs/.test(p), 'a code delta needs no docs-only check after a later full pass')
+  assert(all['one docs'][0].includes(`${X1}..origin/f`))
+  assert.equal(r.repos[0].verdict, 'pass'); assert.equal(r.repos[0].reviewedSha, '')
+  assert.match(await argErr({ ...later, fixupFrom: { '/r/one': '' } }), /fixupFrom \/r\/one: a 7-40 hex sha/)
+  for (const bad of [{ verdict: 'fail' }, { sha: '' }]) assert.match(await argErr({ ...later, carryForward: CF({ ...modern.repos['/r/one'].passed, ...bad }) }), /carryForward\.repos \/r\/one: passed must be/)
+  const refused = await go(later, { 'one validate': () => ({ verdict: 'fail', findings: [F('V-F1', 'critical', 'fixupFrom')] }) })
+  assert(!refused.order.some(L => / fix r\d/.test(L)), refused.order.join(', '))
+  assert(refused.r.repos[0].escalations.includes('fixupFrom refused for /r/one: issue V-F1; re-run stage wholeBranch without fixupFrom')) })
+await t('fixupFrom: check-args passes it with a warning that code fix-ups re-run full until a full wholeBranch re-run passes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'check43-'))
   try {
     const f = join(dir, 'a.json')
     writeFileSync(f, JSON.stringify({ skillDir: '/s', stage: 'wholeBranch', carryForward: CF(), fixupFrom: { '/r/one': H }, workstreams: [ws('a')] }))
     const res = spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' })
     assert.equal(res.status, 0, res.stdout + res.stderr)
-    assert(/WARN fixupFrom/.test(res.stdout + res.stderr) && /first re-run after any code fix-up is always full/.test(res.stdout + res.stderr), res.stdout + res.stderr)
+    assert(/WARN fixupFrom/.test(res.stdout + res.stderr) && /code fix-ups re-run full until a full wholeBranch re-run passes/.test(res.stdout + res.stderr) && /later scoped re-runs keep it/.test(res.stdout + res.stderr), res.stdout + res.stderr)
     writeFileSync(f, JSON.stringify({ skillDir: '/s', stage: 'wholeBranch', workstreams: [ws('a')] }))
     assert(!/WARN/.test(spawnSync(process.execPath, [fileURLToPath(new URL('../check-args.mjs', import.meta.url)), f], { encoding: 'utf8' }).stdout))
     // cycles: null (converge) and carryForward's passed: null are the documented ways to ask; every other null is refused
@@ -212,7 +231,12 @@ await t('fixupFrom: check-args passes it with a warning that the first re-run af
   } finally { rmSync(dir, { recursive: true, force: true }) } })
 await t('fixupFrom: documented with its rule', async () => {
   assert(/fixupFrom/.test(core) && /fixupFrom/.test(refs['args-and-sizing.md']))
-  assert(/first re-run after any code fix-up is always full/.test(core), 'SKILL.md states when it is barred')
+  assert(/Code fix-ups re-run full until a full re-run passes/.test(core) && /scoped ones keep it/.test(core), 'SKILL.md states when it is barred')
+  for (const [f, text] of [['SKILL.md', core], ['args-and-sizing.md', refs['args-and-sizing.md']]]) assert(!/first re-run after any code fix-up is always full/.test(text), `${f} keeps the old rule`)
+  const row = refs['args-and-sizing.md'].split('\n').find(l => l.startsWith('| `fixupFrom` |'))
+  assert(row && !/no code fix-up since/.test(row), 'the args row drops the old rule')
+  for (const re of [/until such a `wholeBranch` re-run has passed/, /fix-up of a fix-up/, /Later scoped re-runs keep that sha/, /Never name a scoped pass's own sha/, /leave `fixupFrom` out/]) assert(re.test(row), `the args row: ${re}`)
+  assert(/every later scoped re-run keeps/.test(refs['results.md']), 'results.md: the sha is kept')
   assert(/reviewedSha/.test(core) && /reviewedSha/.test(refs['results.md']))
   assert(!/cycles: 2,/.test(core) && /omit[^\n]*default 1/.test(core), 'the call template omits cycles for the default') })
 

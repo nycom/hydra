@@ -42,19 +42,21 @@ const extraRules = a => {
   return fails
 }
 
-// what the args cannot prove, printed and never failed
-const warnings = a => a?.fixupFrom != null ? ['WARN fixupFrom: the first re-run after any code fix-up is always full (integrated review included); after a docs-only fix-up name the last pass finalSha, after a later full wholeBranch pass its reviewedSha'] : []
+// what the args cannot prove, printed and never failed: the WARN lines workflow.js logs before its launch line, then these
+const logged = []
+const warnings = a => [...logged, ...(a?.fixupFrom != null ? ['WARN fixupFrom: code fix-ups re-run full until a full wholeBranch re-run passes (integrated review included); then name the last passed full pass: its finalSha after docs-only fix-ups, else its reviewedSha; later scoped re-runs keep it, a fix-up of a fix-up included, never a scoped pass\'s own sha'] : [])]
 
-const STOP = new Error('reached the first log call')
+const STOP = new Error('reached the first log call that is not a WARN line')
 const stop = () => { throw STOP }
+const say = m => { if (!String(m).startsWith('WARN ')) stop(); logged.push(String(m)) }
 const checkArgs = async a => {
   process.argv[2] = WF // the loader reads the workflow path from here at import
   const { Run } = await import('./tests/run.mjs')
   const args = structuredClone(a) // workflow.js normalises repo, base, reviewModel and brief in place
   if (args && typeof args === 'object' && args.skillDir === undefined) args.skillDir = '/stub/skill-dir'
   const fails = []
-  // workflow.js throws on bad args before its first log call, and calls no agent or parallel before it
-  try { await Run(args, stop, stop, stop, { spent: () => 0, remaining: () => Infinity }) } catch (e) { if (e !== STOP) fails.push(String(e?.message ?? e)) }
+  // workflow.js throws on bad args before its first log call that is not a WARN line, and calls no agent or parallel before it
+  try { await Run(args, stop, stop, say, { spent: () => 0, remaining: () => Infinity }) } catch (e) { if (e !== STOP) fails.push(String(e?.message ?? e)) }
   return [...fails, ...extraRules(a)]
 }
 
